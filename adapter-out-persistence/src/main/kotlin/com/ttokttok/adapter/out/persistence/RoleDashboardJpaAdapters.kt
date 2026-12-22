@@ -295,7 +295,7 @@ class RoleDashboardJpaAdapter(private val q: JpaQueries, private val crypto: Fie
                  join classroom_teacher ct on ct.classroom_id = c.id
                  join app_user u on u.id = ct.user_id
                 where c.institution_id = :i and c.deleted_at is null and (c.days_mask & :bit) <> 0
-                  and (:d + c.start_time - interval '30 minutes') <= cast(:local_now as timestamp) and (:d + c.end_time) > cast(:local_now as timestamp)
+                  and (cast(:d as date) + c.start_time - interval '30 minutes') <= cast(:local_now as timestamp) and (cast(:d as date) + c.end_time) > cast(:local_now as timestamp)
                 group by c.id, c.name, c.start_time
                having bool_and(not exists (select 1 from staff_attendance sa
                                             where sa.institution_id = :i and sa.user_id = ct.user_id and sa.work_date = :d))
@@ -527,7 +527,7 @@ class RoleDashboardJpaAdapter(private val q: JpaQueries, private val crypto: Fie
             """select c.id, c.name, to_char(c.end_time, 'HH24:MI') as et
                  from classroom c join classroom_teacher ct on ct.classroom_id = c.id and ct.user_id = :t
                 where c.institution_id = :i and c.deleted_at is null and (c.days_mask & :bit) <> 0
-                  and (:d + c.end_time) <= cast(:local_now as timestamp)
+                  and (cast(:d as date) + c.end_time) <= cast(:local_now as timestamp)
                   and not exists (select 1 from classroom_progress p where p.classroom_id = c.id and p.date = :d)
                 order by c.end_time""",
             params("i" to institutionId.value, "t" to teacherId, "d" to today, "bit" to dayBit(today), "local_now" to rdLocal(now)),

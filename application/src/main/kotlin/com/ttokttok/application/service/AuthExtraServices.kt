@@ -12,6 +12,7 @@ import com.ttokttok.application.port.`in`.SocialLinkView
 import com.ttokttok.application.port.`in`.SocialLoginResult
 import com.ttokttok.application.port.`in`.SocialLoginUseCase
 import com.ttokttok.application.port.`in`.SocialProvider
+import com.ttokttok.application.port.out.AttendancePort
 import com.ttokttok.application.port.out.ClockPort
 import com.ttokttok.application.port.out.GuardianPort
 import com.ttokttok.application.port.out.InstitutionPort
@@ -358,6 +359,8 @@ class SampleInstitutionService(
     private val institutions: InstitutionPort,
     private val memberships: MembershipPort,
     private val samples: SampleDataPort,
+    private val attendance: AttendancePort,
+    private val stats: com.ttokttok.application.port.out.DailyAttendanceStatPort,
     private val clock: ClockPort,
 ) : SampleInstitutionUseCase {
 
@@ -369,7 +372,13 @@ class SampleInstitutionService(
         val inst = institutions.save(Institution(InstitutionId.new(), SAMPLE_NAME, user.name))
         samples.markSample(inst.id)
         memberships.save(Membership(MembershipId.new(), actor, inst.id, Role.OWNER, "원장"))
-        samples.seed(inst.id, actor, clock.today(), clock.now())
+        val today = clock.today()
+        samples.seed(inst.id, actor, today, clock.now())
+        // 지난 날 통계(STAT·DASH 추이)는 23:50 배치 집계표를 읽으므로, 심어 둔 지난 출결도 바로 집계해 둔다
+        for (back in 1L..SEED_DAYS) {
+            val date = today.minusDays(back)
+            stats.upsert(aggregateDays(attendance.findDaysByDate(date).filter { it.institutionId == inst.id }, date))
+        }
         return SampleInstitutionView(inst.id.value, inst.name)
     }
 
@@ -385,5 +394,7 @@ class SampleInstitutionService(
 
     companion object {
         const val SAMPLE_NAME = "[체험] 똑똑 샘플학원"
+        /** 샘플 출결을 심는 지난 기간(일) — SampleDataPort.seed 와 맞춘다 */
+        const val SEED_DAYS = 14L
     }
 }
