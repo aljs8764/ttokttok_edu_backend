@@ -122,6 +122,19 @@ class AttendanceManagementIntegrationTest {
         timeline[1]["type"].asText() shouldBe "CHECK_IN"
         timeline[1]["classroomName"].asText() shouldBe "중등 A반"
 
+        // ── DASH-013 이탈 위험 기준: 기본값 → 기관이 바꾼 값, 교사는 403, 도달할 수 없는 기준은 400 ──
+        val policyPath = "/api/v1/dashboard/owner/churn-policy"
+        call(HttpMethod.GET, policyPath, teacherToken, instId, null).expect(403)
+        call(HttpMethod.GET, policyPath, ownerToken, instId, null).expect(200)["threshold"].asInt() shouldBe 40
+        val policy = mapOf("reasons" to listOf("ABSENCE_UP", "OVERDUE"), "threshold" to 20, "minAbsences" to 1, "absenceRisePct" to 10, "unreadPct" to 70)
+        call(HttpMethod.PUT, policyPath, teacherToken, instId, policy).expect(403)
+        call(HttpMethod.PUT, policyPath, ownerToken, instId, policy + ("threshold" to 61)).expect(400)["code"].asText() shouldBe "THRESHOLD_UNREACHABLE"
+        call(HttpMethod.GET, "/api/v1/dashboard/owner/churn-risks", ownerToken, instId, null).expect(200).size() shouldBe 0
+        call(HttpMethod.PUT, policyPath, ownerToken, instId, policy).expect(200)
+        call(HttpMethod.GET, policyPath, ownerToken, instId, null).expect(200)["reasons"].map { it.asText() } shouldBe listOf("ABSENCE_UP", "OVERDUE")
+        val risks = call(HttpMethod.GET, "/api/v1/dashboard/owner/churn-risks", ownerToken, instId, null).expect(200)
+        risks.map { it["studentId"].asText() } shouldBe listOf(b)
+
         // ── ATT-001 데일리 리포트 반 요약 ──
         val counts = call(HttpMethod.GET, "/api/v1/attendance/report?date=$monday&classId=$classId", ownerToken, instId, null)
             .expect(200)["classes"][0]["counts"]

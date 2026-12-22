@@ -1,5 +1,8 @@
 package com.ttokttok.adapter.`in`.web.api
 
+import com.ttokttok.application.port.`in`.ChurnPolicy
+import com.ttokttok.application.port.`in`.ChurnPolicyUseCase
+import com.ttokttok.application.port.`in`.ChurnReason
 import com.ttokttok.application.port.`in`.DashboardLayoutUseCase
 import com.ttokttok.application.port.`in`.DashboardWidget
 import com.ttokttok.application.port.`in`.OwnerDashboardQuery
@@ -27,13 +30,13 @@ import java.util.UUID
 
 /**
  * Phase 3 P3-⑥ 역할별 대시보드 (DASH-008~023)
- *  원장 대시보드 (원장·실장): /dashboard/owner/{kpi,classes,inbox,billing,churn-risks,staff}, /me/dashboard/institutions
+ *  원장 대시보드 (원장·실장): /dashboard/owner/{kpi,classes,inbox,billing,churn-risks,churn-policy,staff}, /me/dashboard/institutions
  *  교사 대시보드 (교직원): /dashboard/teacher?teacherId= (다른 교사는 원장·실장만)
  *  교직원 공지: /staff-memos (원장·실장 작성·집계·취소), /staff-memos/mine, /staff-memos/{id}/ack
  *  위젯 배치: /me/dashboard-layout/{OWNER|TEACHER}
  */
 @RestController
-class OwnerDashboardController(private val owner: OwnerDashboardQuery) {
+class OwnerDashboardController(private val owner: OwnerDashboardQuery, private val churnPolicies: ChurnPolicyUseCase) {
     @GetMapping("/api/v1/dashboard/owner/kpi")
     fun kpi(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID) = owner.kpi(jwt.userId(), inst(institutionId))
 
@@ -51,6 +54,19 @@ class OwnerDashboardController(private val owner: OwnerDashboardQuery) {
         @AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID,
         @RequestParam(defaultValue = "10") limit: Int,
     ) = owner.churnRisks(jwt.userId(), inst(institutionId), limit)
+
+    @GetMapping("/api/v1/dashboard/owner/churn-policy")
+    fun churnPolicy(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID) =
+        owner.churnPolicy(jwt.userId(), inst(institutionId))
+
+    data class ChurnPolicyRequest(val reasons: Set<ChurnReason>, val threshold: Int, val minAbsences: Int, val absenceRisePct: Int, val unreadPct: Int)
+
+    @PutMapping("/api/v1/dashboard/owner/churn-policy")
+    fun setChurnPolicy(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID, @RequestBody req: ChurnPolicyRequest) =
+        churnPolicies.save(
+            jwt.userId(), inst(institutionId),
+            ChurnPolicy(req.reasons, req.threshold, req.minAbsences, req.absenceRisePct, req.unreadPct),
+        )
 
     @GetMapping("/api/v1/dashboard/owner/staff")
     fun staff(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID) = owner.staff(jwt.userId(), inst(institutionId))
