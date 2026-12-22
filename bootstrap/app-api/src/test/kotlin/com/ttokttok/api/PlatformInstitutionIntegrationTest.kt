@@ -162,8 +162,8 @@ class PlatformInstitutionIntegrationTest {
         call(HttpMethod.POST, path, adminToken, null, mapOf("word" to "금지어$run")).expect(409)
         write("금지어 $run 시험").expect(400)["code"].asText() shouldBe "INAPPROPRIATE"
 
-        call(HttpMethod.DELETE, "$path/금지어$run", adminToken, null, null).expect(204)
-        call(HttpMethod.DELETE, "$path/금지어$run", adminToken, null, null).expect(404)
+        call(HttpMethod.DELETE, "$path?word=금지어$run", adminToken, null, null).expect(204)
+        call(HttpMethod.DELETE, "$path?word=금지어$run", adminToken, null, null).expect(404)
         write("금지어 $run 시험").expect(201)
     }
 
