@@ -165,6 +165,18 @@ class CoreLoopIntegrationTest {
         timeline[1]["type"].asText() shouldBe "CHECK_IN"
         timeline[1]["isLate"].asBoolean() shouldBe true
 
+        // ── 알림 센터(PAR-002): 푸시로 보낸 2건이 최신순으로, 읽음 처리하면 안 읽음 0 ──
+        val inbox = call(HttpMethod.GET, "/api/v1/me/notifications", parentToken, null, null).expect(200)
+        inbox shouldHaveSizeOf 2
+        inbox[0]["body"].asText() shouldBe "박하늘 학생이 하원했어요 → 집"
+        inbox[0]["type"].asText() shouldBe "attendance"
+        inbox[0]["data"]["studentId"].asText() shouldBe studentId
+        inbox[0]["read"].asBoolean() shouldBe false
+        call(HttpMethod.GET, "/api/v1/me/notifications?before=${inbox[0]["id"].asText()}", parentToken, null, null).expect(200) shouldHaveSizeOf 1
+        call(HttpMethod.GET, "/api/v1/me/notifications/unread-count", parentToken, null, null).expect(200)["count"].asInt() shouldBe 2
+        call(HttpMethod.POST, "/api/v1/me/notifications/read", parentToken, null, mapOf("upTo" to inbox[0]["id"].asText())).expect(204)
+        call(HttpMethod.GET, "/api/v1/me/notifications/unread-count", parentToken, null, null).expect(200)["count"].asInt() shouldBe 0
+
         // ── 데일리 현황 ──
         val daily = call(HttpMethod.GET, "/api/v1/attendance/daily?classId=$classId&date=$monday", teacherToken, instId, null).expect(200)
         daily[0]["status"].asText() shouldBe "OUT"

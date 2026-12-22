@@ -191,8 +191,8 @@
   - 남은 것: 댓글 알림 푸시(현재 푸시 이벤트가 기관 단위라 '내 활동' 새 댓글 수만), 금칙어 목록 운영 관리 화면, 이미지 첨부(익명성·초상권 때문에 보류), 신고 처리 결과 통지
 - 앱 UI/UX 디자인 적용 (2026-10-13, 앱 f2096fb): 기준 = 프로젝트 문서 `claude/design/app_uiux_design.md`·디자인 캔버스(42화면). 이번엔 P1 핵심 화면 + 공통 테마.
   - 공통: `app/theme.dart` 토큰 교체(Ink #17233A·Ground #F4F2EC·Accent #FFCE3D, 등원 #E3EAFD/#1F47B8·하원 #FCE9DA/#9A400A·버튼 #C2560F·예정·경고 bg/fg 쌍, 모서리 카드 16–22·버튼 16), 서체 IBM Plex Sans KR 번들(`assets/fonts`, OFL → **flutter pub get 다시**). Accent 노랑은 흰 바탕 글자 대비가 안 나와 채움 전용, 기존에 글자·아이콘으로 쓰던 `AppColors.accent` 는 `highlight`(#D9480F)로 바꿈. 기존 의미 이름(primary·success·info 등)은 새 토큰에 연결해 나머지 화면도 색이 따라감. `StatusBadge`·`Pill.tone` bg/fg 쌍, `core/widgets/logo_mark.dart`
-  - 로그인(P_Login·T_Login): 학부모 Ground 라이트, 교사 Ink 다크 + Accent 로그인 버튼, 간편 로그인 2열. 비밀번호 찾기(AUTH-004·005) 화면은 앱에 아직 없어 링크 생략
-  - 학부모(Main): 헤더 로고·알림 버튼(알림 센터 PAR-002 화면이 없어 알림장 탭으로), 자녀 버튼(이니셜 아바타, 선택 = Ink), 오늘 아이별 '지금' 다크 카드(타임라인 최신 기록으로 — 다음 일정 줄은 데이터 없어 생략), 안 읽은 알림장·응답 대기 행사 카드, 레일형 타임라인. 하단 탭 5개 홈·알림장·일정·행사·더보기(`ScheduleTab(section:)` 로 일정/행사 분리, 푸시 event → 탭 3)
+  - 로그인(P_Login·T_Login): 학부모 Ground 라이트, 교사 Ink 다크 + Accent 로그인 버튼, 간편 로그인 2열. 비밀번호 찾기는 교사앱만(2026-12-22 추가)
+  - 학부모(Main): 헤더 로고·알림 버튼(2026-12-22 부터 알림 센터 PAR-002), 자녀 버튼(이니셜 아바타, 선택 = Ink), 오늘 아이별 '지금' 다크 카드(타임라인 최신 기록으로 — 다음 일정 줄은 데이터 없어 생략), 안 읽은 알림장·응답 대기 행사 카드, 레일형 타임라인. 하단 탭 5개 홈·알림장·일정·행사·더보기(`ScheduleTab(section:)` 로 일정/행사 분리, 푸시 event → 탭 3)
   - 교사(T_Classes·T_Attendance·T_Dismiss): 첫 탭 이름 '내 반', 홈 제목 '내 담당 반 N개', 반 카드에 오늘 등원·미등원·결석(`/dashboard/teacher` classes 재사용), 맨 아래 알림장 쓰기. 출결 화면 4칸 요약, 흰 카드 목록, [출석] 파랑 / [하원] 주황 테두리, 하단 '미등원 전원 출석'(확인 대화상자)·'일괄 하원'(목적지 하나) — 기존 원터치 경로를 한 명씩 반복. 하원 목적지 시트는 라디오 선택 → [하원 처리 → 목적지] 두 단계로 바뀜
   - 교사 하단 탭은 디자인(내 반·출결·알림장·원생 4개)이 아니라 기존 5개(내 반·알림장·행사·메시지·신청) 유지 — 원생 상세(STU-009) 화면이 앱에 없음
   - 남은 것: P2·P3 화면(채팅·앨범·설문·청구·커뮤니티 등)은 테마 색·모서리만 따라감 — 화면별 레이아웃은 미적용. 빌드 검증 안 함(위젯 상수·const 오류 가능)
@@ -215,6 +215,11 @@
   - 그대로 둔 JDBC: ShedLock 의 `JdbcTemplateLockProvider`(라이브러리 내부 잠금 테이블, `usingDbTime`), 통합 테스트의 검증용 `JdbcTemplate`
   - 동작 차이(작음): 일부 "on conflict do update" 저장은 엔티티 merge(조회 후 insert/update)로 바뀜(동시 첫 저장이 겹치면 유니크 위반 가능), 상담 슬롯·결석 신청·커뮤니티 신고의 중복은 예외 대신 on conflict do nothing 으로 null 반환, 셔틀 운행 시작은 saveAndFlush 로 중복 운행을 즉시 감지
   - 컴파일·테스트·기동 미검증(사용자 결정). 첫 빌드·기동 때 확인할 것: `ddl-auto: validate` 스키마 검증(엔티티 104개), Repository JPQL 파싱(기동 시), 네이티브 결과 타입(`Row` 변환)
+- 앱 알림 센터(PAR-002)·교사앱 비밀번호 찾기(AUTH-004) (2026-12-22, 컴파일·테스트 미실행)
+  - 백엔드 V28 `parent_notification`: 학부모 푸시를 보내는 `ProcessOutboxService` 가 첫 시도 때 받는 사람마다 한 행 기록(기기가 없어 푸시를 못 받아도 남음, 기관이 SET-004 로 끈 종류는 안 남음). 제목·본문·이동 정보는 FieldCrypto 암호화, 90일 보관(`ParentNotificationPurgeScheduler` 매일 04:30 KST). API: `GET /api/v1/me/notifications?before={id}&limit`, `GET /me/notifications/unread-count`, `POST /me/notifications/read {upTo}`. CoreLoopIntegrationTest 에 검증 추가
+  - 앱: 학부모 홈 종 아이콘 → `/notifications`(열면 읽음 처리, 누르면 푸시와 같은 화면으로 이동), 교사 로그인 "비밀번호를 잊으셨나요?" → `/forgot-password`(기존 `POST /auth/password/temp`)
+  - 주의: 학부모 계정은 이메일이 없어 비밀번호 찾기를 쓸 수 없다(SMS 인증 필요, Open Issue 1). V28 적용 전에 보낸 알림은 알림 센터에 없다
+- 영속 계층 점검 (2026-12-22): main `faba902` CI(`./gradlew build`, PostgreSQL 통합 테스트로 app-api 기동)가 통과해 엔티티 스키마 검증·JPQL 파싱은 확인됨. 네이티브 쿼리의 테이블·컬럼·파라미터 이름은 V1~V27 과 스크립트로 정적 대조해 불일치 없음(통합 테스트가 부르지 않는 쿼리의 실행 결과는 미확인)
 
 ## 남은 일
 - 사용자 PC 에서: 관리자 웹 `npm install`·`npm run build`, 앱 `flutter pub get`(pubspec.lock 커밋)·세 flavor 실행 확인, 백엔드 빌드·V8 마이그레이션 적용 확인

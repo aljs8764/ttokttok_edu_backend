@@ -16,6 +16,7 @@ import com.ttokttok.application.port.out.NotificationLogPort
 import com.ttokttok.application.port.out.NotificationSettingPort
 import com.ttokttok.application.port.out.NotificationStatus
 import com.ttokttok.application.port.out.OutboxPort
+import com.ttokttok.application.port.out.ParentNotificationPort
 import com.ttokttok.application.port.out.PushMessage
 import com.ttokttok.application.port.out.SendAlimtalkPort
 import com.ttokttok.application.port.out.SendPushPort
@@ -106,6 +107,7 @@ class ProcessOutboxService(
     private val logs: NotificationLogPort,
     private val channelSettings: NotificationSettingPort,
     private val noticeRecipients: com.ttokttok.application.port.out.NoticeRecipientPort,
+    private val inbox: ParentNotificationPort,
     private val clock: ClockPort,
 ) : ProcessOutboxUseCase {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -116,7 +118,8 @@ class ProcessOutboxService(
         val messages = outbox.lockPending(limit, now)
         messages.forEach { m ->
             try {
-                handle(m.event)
+                // 알림 센터 기록은 첫 시도에서만 — 푸시가 실패해 재시도해도 같은 알림이 두 번 쌓이지 않는다
+                handle(m.event, firstTry = m.attempts == 0)
                 outbox.markDone(m.id, clock.now())
             } catch (e: Exception) {
                 val attempt = m.attempts + 1
@@ -128,31 +131,30 @@ class ProcessOutboxService(
         return messages.size
     }
 
-    private fun handle(event: DomainEvent) = when (event) {
-        is AttendanceChanged -> sendAttendancePush(event)
+    private fun handle(event: DomainEvent, firstTry: Boolean) = when (event) {
+        is AttendanceChanged -> sendAttendancePush(event, firstTry)
         is GuardianMessageRequested -> sendGuardianMessage(event)
-        is NoticePublished -> sendNoticePush(event)
-        is ParentPushRequested -> sendParentPush(event)
+        is NoticePublished -> sendNoticePush(event, firstTry)
+        is ParentPushRequested -> sendParentPush(event, firstTry)
         is TeacherPushRequested -> sendTeacherPush(event)
         else -> error("처리기가 없는 이벤트: ${event::class.simpleName}")
     }
 
-    private fun sendAttendancePush(e: AttendanceChanged) {
+    private fun sendAttendancePush(e: AttendanceChanged, firstTry: Boolean) {
         if (skippedByInstitution(e.institutionId, NotificationCategory.ATTENDANCE, NotificationChannel.PUSH, TEMPLATE)) return
         val parentIds = guardians.findByStudent(e.studentId).mapNotNull { it.userId }.distinct()
+        val data = mapOf(
+            "type" to "attendance", "studentId" to e.studentId.value.toString(),
+            "status" to e.toStatus.name, "occurredAt" to e.occurredAt.toString(),
+        )
+        if (firstTry) inbox.add(e.institutionId, parentIds, e.pushTitle(), e.pushBody(), data, e.occurredAt)
         val tokens = devices.findByUsers(parentIds, AppFlavor.PARENT).map { it.token }.distinct()
         if (tokens.isEmpty()) {
             logs.record(e.institutionId, NotificationChannel.PUSH, TEMPLATE, 0, NotificationStatus.SKIPPED, "등록된 학부모 기기 없음", clock.now())
             return
         }
         val result = push.send(
-            PushMessage(
-                tokens = tokens, title = e.pushTitle(), body = e.pushBody(),
-                data = mapOf(
-                    "type" to "attendance", "studentId" to e.studentId.value.toString(),
-                    "status" to e.toStatus.name, "occurredAt" to e.occurredAt.toString(),
-                ),
-            ),
+            PushMessage(tokens = tokens, title = e.pushTitle(), body = e.pushBody(), data = data),
         )
         if (result.invalidTokens.isNotEmpty()) devices.deleteTokens(result.invalidTokens)
         val status = when {
@@ -166,9 +168,11 @@ class ProcessOutboxService(
     }
 
     /** 알림장·공지 (NTC-001·006·009). FCM 멀티캐스트는 500개 토큰 단위 */
-    private fun sendNoticePush(e: NoticePublished) {
+    private fun sendNoticePush(e: NoticePublished, firstTry: Boolean) {
         val template = if (e.isResend) "NOTICE_RESEND" else "NOTICE_PUBLISHED"
         if (skippedByInstitution(e.institutionId, NotificationCategory.NOTICE, NotificationChannel.PUSH, template)) return
+        val data = mapOf("type" to "notice", "noticeId" to e.noticeId.value.toString(), "kind" to e.kind.name)
+        if (firstTry) inbox.add(e.institutionId, e.recipientUserIds, e.pushTitle(), e.pushBody(), data, e.occurredAt)
         val tokens = devices.findByUsers(e.recipientUserIds, AppFlavor.PARENT)
         if (tokens.isEmpty()) {
             logs.record(e.institutionId, NotificationChannel.PUSH, template, 0, NotificationStatus.SKIPPED, "등록된 학부모 기기 없음", clock.now())
@@ -178,10 +182,7 @@ class ProcessOutboxService(
         val invalid = mutableListOf<String>()
         tokens.map { it.token }.distinct().chunked(500).forEach { batch ->
             val r = push.send(
-                PushMessage(
-                    tokens = batch, title = e.pushTitle(), body = e.pushBody(),
-                    data = mapOf("type" to "notice", "noticeId" to e.noticeId.value.toString(), "kind" to e.kind.name),
-                ),
+                PushMessage(tokens = batch, title = e.pushTitle(), body = e.pushBody(), data = data),
             )
             success += r.successCount
             invalid += r.invalidTokens
@@ -200,8 +201,9 @@ class ProcessOutboxService(
     }
 
     /** 범용 학부모 푸시 (행사 RSVP 요청·독촉·취소 등) */
-    private fun sendParentPush(e: ParentPushRequested) {
+    private fun sendParentPush(e: ParentPushRequested, firstTry: Boolean) {
         NotificationCategory.ofTemplate(e.template)?.let { if (skippedByInstitution(e.institutionId, it, NotificationChannel.PUSH, e.template)) return }
+        if (firstTry) inbox.add(e.institutionId, e.recipientUserIds, e.title, e.body, e.data, e.occurredAt)
         sendPush(AppFlavor.PARENT, "학부모", e.institutionId, e.template, e.title, e.body, e.data, e.recipientUserIds)
     }
 
