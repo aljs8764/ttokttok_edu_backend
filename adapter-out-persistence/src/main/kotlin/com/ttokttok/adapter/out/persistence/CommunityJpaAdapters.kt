@@ -2,18 +2,21 @@ package com.ttokttok.adapter.out.persistence
 
 import com.ttokttok.adapter.out.persistence.entity.CommunityAnonEntity
 import com.ttokttok.adapter.out.persistence.entity.CommunityAnonKey
+import com.ttokttok.adapter.out.persistence.entity.CommunityBannedWordEntity
 import com.ttokttok.adapter.out.persistence.entity.CommunityCommentEntity
 import com.ttokttok.adapter.out.persistence.entity.CommunityLikeKey
 import com.ttokttok.adapter.out.persistence.entity.CommunityMemberEntity
 import com.ttokttok.adapter.out.persistence.entity.CommunityPostEntity
 import com.ttokttok.adapter.out.persistence.entity.CommunitySanctionEntity
 import com.ttokttok.adapter.out.persistence.repository.CommunityAnonJpaRepository
+import com.ttokttok.adapter.out.persistence.repository.CommunityBannedWordJpaRepository
 import com.ttokttok.adapter.out.persistence.repository.CommunityCommentJpaRepository
 import com.ttokttok.adapter.out.persistence.repository.CommunityLikeJpaRepository
 import com.ttokttok.adapter.out.persistence.repository.CommunityMemberJpaRepository
 import com.ttokttok.adapter.out.persistence.repository.CommunityPostJpaRepository
 import com.ttokttok.adapter.out.persistence.repository.CommunityReportJpaRepository
 import com.ttokttok.adapter.out.persistence.repository.CommunitySanctionJpaRepository
+import com.ttokttok.application.port.`in`.CommunityBannedWord
 import com.ttokttok.application.port.`in`.CommunityReportView
 import com.ttokttok.application.port.`in`.LikeResult
 import com.ttokttok.application.port.`in`.MyCommunityComment
@@ -44,6 +47,7 @@ class CommunityJpaAdapter(
     private val reports: CommunityReportJpaRepository,
     private val sanctions: CommunitySanctionJpaRepository,
     private val members: CommunityMemberJpaRepository,
+    private val banned: CommunityBannedWordJpaRepository,
     private val q: JpaQueries,
 ) : CommunityPort {
 
@@ -327,5 +331,21 @@ class CommunityJpaAdapter(
 
     override fun deleteSanction(user: UUID) {
         if (sanctions.existsById(user)) sanctions.deleteById(user)
+    }
+
+    // ───────── COM-007 금칙어 ─────────
+    override fun bannedWords(): List<CommunityBannedWord> =
+        banned.findAll().sortedBy { it.word }.map { CommunityBannedWord(it.word, builtIn = it.createdBy == null, createdAt = it.createdAt) }
+
+    override fun addBannedWord(word: String, actor: UserId, now: Instant): Boolean {
+        if (banned.existsById(word)) return false
+        banned.save(CommunityBannedWordEntity(word, actor.value, now))
+        return true
+    }
+
+    override fun deleteBannedWord(word: String): Boolean {
+        if (!banned.existsById(word)) return false
+        banned.deleteById(word)
+        return true
     }
 }

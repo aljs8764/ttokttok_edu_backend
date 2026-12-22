@@ -101,3 +101,11 @@ class CommunityMemberEntity(
     var rulesAgreedAt: Instant? = null,
     var activitySeenAt: Instant? = null,
 )
+
+/** COM-007 금칙어 (소문자, 띄어쓰기·기호를 뺀 모양) */
+@Entity @Table(name = "community_banned_word")
+class CommunityBannedWordEntity(
+    @Id var word: String,
+    var createdBy: UUID?,
+    var createdAt: Instant,
+)

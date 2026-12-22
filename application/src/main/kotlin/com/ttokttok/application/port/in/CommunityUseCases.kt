@@ -119,6 +119,9 @@ data class CommunityReportView(
     val authorSanctioned: Boolean,
 )
 
+/** COM-007 금칙어. builtIn = 처음부터 있던 기본 목록 */
+data class CommunityBannedWord(val word: String, val builtIn: Boolean, val createdAt: Instant)
+
 interface CommunityModerationUseCase {
     fun reports(actor: UserId, open: Boolean, page: Int): List<CommunityReportView>
     /** action = HIDE · RESTORE · DELETE · DISMISS(신고만 닫음). 모두 해당 대상의 열린 신고를 처리 완료로 */
@@ -126,4 +129,9 @@ interface CommunityModerationUseCase {
     /** days = 1·7·30, null = 영구. 대상 글·댓글의 작성자에게 적용 */
     fun sanction(actor: UserId, targetType: String, targetId: UUID, days: Int?, reason: String)
     fun liftSanction(actor: UserId, targetType: String, targetId: UUID)
+
+    fun bannedWords(actor: UserId): List<CommunityBannedWord>
+    /** 띄어쓰기·기호를 빼고 소문자로 바꿔 저장한다. 앞으로 쓰는 글·댓글에만 적용 */
+    fun addBannedWord(actor: UserId, word: String): List<CommunityBannedWord>
+    fun deleteBannedWord(actor: UserId, word: String)
 }

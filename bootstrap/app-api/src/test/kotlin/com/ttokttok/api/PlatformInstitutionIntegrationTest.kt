@@ -143,6 +143,30 @@ class PlatformInstitutionIntegrationTest {
         call(HttpMethod.GET, "/api/v1/institution/menus", ownerToken, instId, null).expect(200)["menuGroupId"].isNull shouldBe true
     }
 
+    @Test
+    fun `커뮤니티 금칙어를 운영사가 더하고 빼면 글쓰기에 바로 적용된다`() {
+        val path = "/api/v1/platform/community/banned-words"
+        call(HttpMethod.GET, path, outsiderToken, null, null).expect(403)
+        call(HttpMethod.GET, path, adminToken, null, null).expect(200).any { it["word"].asText() == "병신" && it["builtIn"].asBoolean() } shouldBe true
+
+        call(HttpMethod.POST, "/api/v1/community/rules", outsiderToken, null, null).expect(200)
+        fun write(body: String) = call(HttpMethod.POST, "/api/v1/community/boards/L-OWNER/posts", outsiderToken, null,
+            mapOf("category" to "FREE", "title" to "제목", "body" to body))
+        write("병 신").expect(400)["code"].asText() shouldBe "INAPPROPRIATE"
+        write("금지어 $run 시험").expect(201)
+
+        // 띄어쓰기·대문자는 정규화, 한 글자·중복은 거절
+        call(HttpMethod.POST, path, adminToken, null, mapOf("word" to "가")).expect(400)
+        call(HttpMethod.POST, path, adminToken, null, mapOf("word" to "금지어 ${run.uppercase()}")).expect(201)
+            .any { it["word"].asText() == "금지어$run" && !it["builtIn"].asBoolean() } shouldBe true
+        call(HttpMethod.POST, path, adminToken, null, mapOf("word" to "금지어$run")).expect(409)
+        write("금지어 $run 시험").expect(400)["code"].asText() shouldBe "INAPPROPRIATE"
+
+        call(HttpMethod.DELETE, "$path/금지어$run", adminToken, null, null).expect(204)
+        call(HttpMethod.DELETE, "$path/금지어$run", adminToken, null, null).expect(404)
+        write("금지어 $run 시험").expect(201)
+    }
+
     private fun signUp(name: String, mail: String) = call(HttpMethod.POST, "/api/v1/auth/institutions", null, null,
         mapOf("institutionName" to name, "ownerName" to "김원장", "email" to mail, "password" to "Passw0rd!")).expect(201)
 

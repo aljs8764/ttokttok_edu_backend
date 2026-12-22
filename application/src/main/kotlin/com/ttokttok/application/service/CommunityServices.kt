@@ -1,5 +1,6 @@
 package com.ttokttok.application.service
 
+import com.ttokttok.application.port.`in`.CommunityBannedWord
 import com.ttokttok.application.port.`in`.CommunityBoard
 import com.ttokttok.application.port.`in`.CommunityComment
 import com.ttokttok.application.port.`in`.CommunityMe
@@ -53,18 +54,14 @@ class CommunityService(
 
         private val PHONE = Regex("""(?<!\d)(01[016789]|0\d{1,2})[-.\s]?\d{3,4}[-.\s]?\d{4}(?!\d)""")
         private val EMAIL = Regex("""[\w.+-]+@[\w-]+(\.[\w-]+)+""")
-        /** 욕설·비하 금칙어 (띄어쓰기·기호를 뺀 뒤 포함 여부로 판단). 운영하며 보강 */
-        private val BANNED = listOf("씨발", "시발", "ㅅㅂ", "병신", "ㅂㅅ", "개새끼", "새끼야", "좆", "니애미", "느금마", "애미뒤", "창녀", "fuck", "shit")
 
         /** 전화번호·이메일 가림 (COM-007) */
         fun mask(text: String): String = text
             .replace(PHONE) { m -> m.value.replace(Regex("""\d"""), "*").let { masked -> m.groupValues[1] + masked.drop(m.groupValues[1].length) } }
             .replace(EMAIL, "***@***")
 
-        fun hasBanned(text: String): Boolean {
-            val compact = text.lowercase().replace(Regex("""[\s\p{Punct}·ㆍ_~]"""), "")
-            return BANNED.any { compact.contains(it) }
-        }
+        /** 금칙어 비교용 모양: 소문자, 띄어쓰기·기호 제거 */
+        fun compact(text: String): String = text.lowercase().replace(Regex("""[\s\p{Punct}·ㆍ_~]"""), "")
 
         /** 주소 첫 단어 → 시·도 약칭 (서울특별시 → 서울, 경기도 → 경기, 충청북도 → 충북 …) */
         fun region(address: String?): String? {
@@ -143,13 +140,21 @@ class CommunityService(
         return CommunityPostDetail(summary(p, viewer), p.body, community.liked("POST", p.id, viewer), comments)
     }
 
+    /** COM-007 금칙어 (운영사가 관리하는 목록, 띄어쓰기·기호를 뺀 뒤 포함 여부로 판단) */
+    private fun requireClean(vararg texts: String) {
+        val words = community.bannedWords().map { it.word }
+        if (texts.any { t -> compact(t).let { c -> words.any { it in c } } }) {
+            throw InvalidInputException("INAPPROPRIATE", "사용할 수 없는 표현이 들어 있습니다. 고쳐서 다시 올려 주세요")
+        }
+    }
+
     private fun cleanPost(command: CommunityUseCase.WritePost): CommunityUseCase.WritePost {
         if (command.category !in CATEGORIES) throw InvalidInputException("INVALID_CATEGORY", "카테고리를 다시 골라 주세요")
         val title = command.title.trim()
         val body = command.body.trim()
         if (title.isEmpty() || title.length > 100) throw InvalidInputException("INVALID_TITLE", "제목은 1~100자입니다")
         if (body.isEmpty() || body.length > 5000) throw InvalidInputException("INVALID_BODY", "본문은 1~5000자입니다")
-        if (hasBanned(title) || hasBanned(body)) throw InvalidInputException("INAPPROPRIATE", "사용할 수 없는 표현이 들어 있습니다. 고쳐서 다시 올려 주세요")
+        requireClean(title, body)
         return CommunityUseCase.WritePost(command.category, mask(title), mask(body))
     }
 
@@ -242,7 +247,7 @@ class CommunityService(
         }
         val text = body.trim()
         if (text.isEmpty() || text.length > 1000) throw InvalidInputException("INVALID_BODY", "댓글은 1~1000자입니다")
-        if (hasBanned(text)) throw InvalidInputException("INAPPROPRIATE", "사용할 수 없는 표현이 들어 있습니다. 고쳐서 다시 올려 주세요")
+        requireClean(text)
         val parent = parentId?.let { community.findComment(it) }
         if (parentId != null) {
             if (parent == null || parent.postId != postId) throw NotFoundException("댓글")
@@ -384,5 +389,27 @@ class CommunityModerationService(
         guard.require(actor)
         val author = community.authorOf(type(targetType), targetId) ?: throw NotFoundException("게시글")
         community.deleteSanction(author)
+    }
+
+    @Transactional(readOnly = true)
+    override fun bannedWords(actor: UserId): List<CommunityBannedWord> {
+        guard.require(actor)
+        return community.bannedWords()
+    }
+
+    @Transactional
+    override fun addBannedWord(actor: UserId, word: String): List<CommunityBannedWord> {
+        guard.require(actor)
+        val w = CommunityService.compact(word)
+        // 한 글자는 멀쩡한 글까지 막으므로 받지 않는다
+        if (w.length !in 2..50) throw InvalidInputException("INVALID_WORD", "금칙어는 띄어쓰기·기호를 빼고 2~50자입니다")
+        if (!community.addBannedWord(w, actor, clock.now())) throw ConflictException("DUPLICATE_WORD", "이미 있는 금칙어입니다")
+        return community.bannedWords()
+    }
+
+    @Transactional
+    override fun deleteBannedWord(actor: UserId, word: String) {
+        guard.require(actor)
+        if (!community.deleteBannedWord(CommunityService.compact(word))) throw NotFoundException("금칙어")
     }
 }

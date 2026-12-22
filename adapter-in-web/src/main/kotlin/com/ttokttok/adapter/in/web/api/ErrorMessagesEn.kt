@@ -45,7 +45,7 @@ object ErrorMessagesEn {
         "이동할 반" to "Target class", "업로드 작업" to "Upload job", "아이" to "Child", "셔틀 운행" to "Shuttle trip",
         "상담 예약" to "Consultation booking", "보호자" to "Guardian", "기기" to "Device", "교재" to "Textbook", "계정" to "Account",
         "경고" to "Alert", "이 기관" to "this institution", "교직원" to "Staff member",
-        "게시판" to "Board", "게시글" to "Post", "댓글" to "Comment",
+        "게시판" to "Board", "게시글" to "Post", "댓글" to "Comment", "금칙어" to "Banned word",
         // 라벨
         "내용" to "Content", "제목" to "Title", "결석" to "Absence", "지각" to "Late arrival", "조퇴" to "Early leave",
         "수정" to "edited", "취소" to "canceled", "발송" to "sent", "카카오" to "Kakao", "네이버" to "Naver",
@@ -390,6 +390,8 @@ object ErrorMessagesEn {
         "지원 비율은 0~100% 입니다" to "Support ratio must be 0–100%.",
         // 운영사·문의
         "정지 사유는 1~200자입니다" to "Suspension reason must be 1–200 characters.",
+        "금칙어는 띄어쓰기·기호를 빼고 2~50자입니다" to "Banned words must be 2–50 characters, not counting spaces and symbols.",
+        "이미 있는 금칙어입니다" to "This banned word already exists.",
         "종료된 문의입니다" to "This ticket is closed.",
         "종료된 문의입니다. 새 문의를 등록해 주세요" to "This ticket is closed. Please open a new one.",
         "상태는 ACTIVE·ENDED 입니다" to "Status must be ACTIVE or ENDED.",
