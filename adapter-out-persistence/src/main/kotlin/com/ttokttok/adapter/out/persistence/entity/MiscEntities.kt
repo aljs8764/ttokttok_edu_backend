@@ -97,3 +97,15 @@ class DailyAttendanceStatEntity(
 )
 
 data class DailyAttendanceStatKey(var classroomId: UUID? = null, var date: LocalDate? = null) : Serializable
+
+/** PAR-002 학부모 알림 센터 (V28). payloadEnc = 제목·본문·이동 정보 JSON 을 암호화한 것 */
+@Entity @Table(name = "parent_notification")
+class ParentNotificationEntity(
+    @Id var id: UUID,
+    var userId: UUID,
+    var institutionId: UUID,
+    var type: String,
+    var payloadEnc: String,
+    var readAt: Instant? = null,
+    var createdAt: Instant,
+)

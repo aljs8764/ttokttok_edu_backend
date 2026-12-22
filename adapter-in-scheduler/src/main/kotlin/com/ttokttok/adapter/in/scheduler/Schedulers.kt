@@ -4,6 +4,7 @@ import com.ttokttok.application.port.`in`.CleanupStaleFilesUseCase
 import com.ttokttok.application.port.`in`.DailyAttendanceBatchUseCase
 import com.ttokttok.application.port.`in`.InvoiceReminderUseCase
 import com.ttokttok.application.port.`in`.MissingAlertUseCase
+import com.ttokttok.application.port.`in`.ParentNotificationUseCase
 import com.ttokttok.application.port.`in`.ProcessOutboxUseCase
 import com.ttokttok.application.port.`in`.PlatformBillingUseCase
 import com.ttokttok.application.port.`in`.PublishDueNoticesUseCase
@@ -173,5 +174,16 @@ class UsageAnomalyScheduler(private val anomaly: UsageAnomalyUseCase, private va
     @SchedulerLock(name = "usage.purge")
     fun purge() {
         anomaly.purge(clock.now())
+    }
+}
+
+/** PAR-002 학부모 알림 센터: 매일 04:30 90일 지난 알림 삭제 */
+@Component
+@ConditionalOnProperty(name = ["ttok.scheduler.enabled"], havingValue = "true", matchIfMissing = true)
+class ParentNotificationPurgeScheduler(private val notifications: ParentNotificationUseCase, private val clock: ClockPort) {
+    @Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")
+    @SchedulerLock(name = "parent-notification.purge")
+    fun purge() {
+        notifications.purge(clock.now())
     }
 }

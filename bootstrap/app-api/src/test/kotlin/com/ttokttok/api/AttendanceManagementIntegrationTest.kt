@@ -17,7 +17,8 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request
-import java.time.LocalDate
+import java.time.DayOfWeek
+import java.time.YearMonth
 import java.util.UUID
 
 /**
@@ -42,7 +43,8 @@ class AttendanceManagementIntegrationTest {
     @Autowired lateinit var batch: DailyAttendanceBatchUseCase
     @Autowired lateinit var jdbc: JdbcTemplate
 
-    private val monday = LocalDate.of(2026, 10, 5)
+    private val monday = lastMonday()
+    private val month = YearMonth.from(monday)
     private val run = UUID.randomUUID().toString().take(8)
     private fun phone() = "010" + (10_000_000 + (Math.random() * 89_999_999).toInt())
 
@@ -126,22 +128,25 @@ class AttendanceManagementIntegrationTest {
         counts["present"].asInt() shouldBe 1
         counts["absent"].asInt() shouldBe 1
 
-        // ── ATT-003 월간 출석부: 2026-10 월·수·금 = 13일 ──
-        val monthly = call(HttpMethod.GET, "/api/v1/attendance/monthly?month=2026-10&classId=$classId", teacherToken, instId, null).expect(200)
-        monthly["classDays"].size() shouldBe 13
+        // ── ATT-003 월간 출석부: 그 달의 월·수·금 ──
+        val classDayCount = (1..month.lengthOfMonth()).count {
+            month.atDay(it).dayOfWeek in setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
+        }
+        val monthly = call(HttpMethod.GET, "/api/v1/attendance/monthly?month=$month&classId=$classId", teacherToken, instId, null).expect(200)
+        monthly["classDays"].size() shouldBe classDayCount
         val rowA = monthly["rows"].first { it["studentId"].asText() == a }
         val rowB = monthly["rows"].first { it["studentId"].asText() == b }
         rowA["present"].asInt() shouldBe 1
         rowA["cells"][0]["mark"].asText() shouldBe "O"
         rowB["absent"].asInt() shouldBe 1
-        rowB["remarks"].asText() shouldBe "10/5 감기 (어머니 전화)"
+        rowB["remarks"].asText() shouldBe "${monday.monthValue}/${monday.dayOfMonth} 감기 (어머니 전화)"
         call(HttpMethod.GET, "/api/v1/attendance/monthly?month=2026-13&classId=$classId", teacherToken, instId, null).expect(400)
 
         // ── ATT-004 엑셀: 교사는 403, 관리자는 평문(zip) / 비밀번호 시 암호화(OLE2) ──
-        call(HttpMethod.POST, "/api/v1/attendance/export", teacherToken, instId, mapOf("classId" to classId, "month" to "2026-10")).expect(403)
-        val plain = download(ownerToken, instId, mapOf("classId" to classId, "month" to "2026-10"))
+        call(HttpMethod.POST, "/api/v1/attendance/export", teacherToken, instId, mapOf("classId" to classId, "month" to month.toString())).expect(403)
+        val plain = download(ownerToken, instId, mapOf("classId" to classId, "month" to month.toString()))
         (plain[0] == 'P'.code.toByte() && plain[1] == 'K'.code.toByte()) shouldBe true
-        val encrypted = download(ownerToken, instId, mapOf("classId" to classId, "month" to "2026-10", "password" to "1234"))
+        val encrypted = download(ownerToken, instId, mapOf("classId" to classId, "month" to month.toString(), "password" to "1234"))
         (encrypted[0] == 0xD0.toByte() && encrypted[1] == 0xCF.toByte()) shouldBe true
         jdbc.queryForObject(
             "select count(*) from audit_log where institution_id = ?::uuid and action = 'ATTENDANCE_EXPORT'", Int::class.java, instId,
