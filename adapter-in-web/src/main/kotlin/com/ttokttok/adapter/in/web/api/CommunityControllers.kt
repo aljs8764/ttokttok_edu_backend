@@ -26,6 +26,7 @@ import java.util.UUID
  *  공감·신고: /community/{posts|comments}/{id}/like, /report
  *  내 활동: /community/me/posts, /community/me/comments
  *  운영사(COM-008): /platform/community/reports, …/{type}/{id}/resolve · sanction · lift-sanction
+ *  금칙어(COM-007): /platform/community/banned-words (GET·POST {word}·DELETE ?word=)
  */
 @RestController
 class CommunityController(private val community: CommunityUseCase) {
@@ -132,4 +133,18 @@ class PlatformCommunityController(private val moderation: CommunityModerationUse
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun lift(@AuthenticationPrincipal jwt: Jwt, @PathVariable type: String, @PathVariable id: UUID) =
         moderation.liftSanction(jwt.userId(), type, id)
+
+    data class BannedWordRequest(@field:NotBlank @field:Size(max = 100) val word: String)
+
+    @GetMapping("/api/v1/platform/community/banned-words")
+    fun bannedWords(@AuthenticationPrincipal jwt: Jwt) = moderation.bannedWords(jwt.userId())
+
+    @PostMapping("/api/v1/platform/community/banned-words")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun addBannedWord(@AuthenticationPrincipal jwt: Jwt, @Valid @RequestBody req: BannedWordRequest) =
+        moderation.addBannedWord(jwt.userId(), req.word)
+
+    @DeleteMapping("/api/v1/platform/community/banned-words")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun deleteBannedWord(@AuthenticationPrincipal jwt: Jwt, @RequestParam word: String) = moderation.deleteBannedWord(jwt.userId(), word)
 }

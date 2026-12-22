@@ -1,5 +1,6 @@
 package com.ttokttok.application.port.out
 
+import com.ttokttok.application.port.`in`.CommunityBannedWord
 import com.ttokttok.application.port.`in`.CommunityReportView
 import com.ttokttok.application.port.`in`.LikeResult
 import com.ttokttok.application.port.`in`.MyCommunityComment
@@ -110,4 +111,11 @@ interface CommunityPort {
     fun authorOf(targetType: String, targetId: UUID): UUID?
     fun setSanction(user: UUID, until: Instant?, reason: String, actor: UserId, now: Instant)
     fun deleteSanction(user: UUID)
+
+    // COM-007 금칙어 (word 는 정규화한 모양)
+    fun bannedWords(): List<CommunityBannedWord>
+    /** 이미 있으면 false */
+    fun addBannedWord(word: String, actor: UserId, now: Instant): Boolean
+    /** 없으면 false */
+    fun deleteBannedWord(word: String): Boolean
 }

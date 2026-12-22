@@ -2,6 +2,7 @@ package com.ttokttok.adapter.out.persistence.repository
 
 import com.ttokttok.adapter.out.persistence.entity.CommunityAnonEntity
 import com.ttokttok.adapter.out.persistence.entity.CommunityAnonKey
+import com.ttokttok.adapter.out.persistence.entity.CommunityBannedWordEntity
 import com.ttokttok.adapter.out.persistence.entity.CommunityCommentEntity
 import com.ttokttok.adapter.out.persistence.entity.CommunityLikeEntity
 import com.ttokttok.adapter.out.persistence.entity.CommunityLikeKey
@@ -133,3 +134,5 @@ interface CommunitySanctionJpaRepository : JpaRepository<CommunitySanctionEntity
 }
 
 interface CommunityMemberJpaRepository : JpaRepository<CommunityMemberEntity, UUID>
+
+interface CommunityBannedWordJpaRepository : JpaRepository<CommunityBannedWordEntity, String>
