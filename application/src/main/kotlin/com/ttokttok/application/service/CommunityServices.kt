@@ -15,15 +15,20 @@ import com.ttokttok.application.port.out.BoardSpec
 import com.ttokttok.application.port.out.ClockPort
 import com.ttokttok.application.port.out.CommunityAffiliation
 import com.ttokttok.application.port.out.CommunityPort
+import com.ttokttok.application.port.out.OutboxPort
 import com.ttokttok.application.port.out.PostRow
 import com.ttokttok.domain.common.ConflictException
 import com.ttokttok.domain.common.ForbiddenException
+import com.ttokttok.domain.common.InstitutionId
 import com.ttokttok.domain.common.InvalidInputException
 import com.ttokttok.domain.common.NotFoundException
 import com.ttokttok.domain.common.UserId
+import com.ttokttok.domain.messaging.ParentPushRequested
+import com.ttokttok.domain.messaging.TeacherPushRequested
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -35,6 +40,7 @@ import java.util.UUID
 @Service
 class CommunityService(
     private val community: CommunityPort,
+    private val outbox: OutboxPort,
     private val clock: ClockPort,
 ) : CommunityUseCase {
 
@@ -237,14 +243,41 @@ class CommunityService(
         val text = body.trim()
         if (text.isEmpty() || text.length > 1000) throw InvalidInputException("INVALID_BODY", "댓글은 1~1000자입니다")
         if (hasBanned(text)) throw InvalidInputException("INAPPROPRIATE", "사용할 수 없는 표현이 들어 있습니다. 고쳐서 다시 올려 주세요")
+        val parent = parentId?.let { community.findComment(it) }
         if (parentId != null) {
-            val parent = community.findComment(parentId)
             if (parent == null || parent.postId != postId) throw NotFoundException("댓글")
             if (parent.parentId != null) throw InvalidInputException("INVALID_PARENT", "답글에는 다시 답글을 달 수 없습니다")
         }
         val anon = community.anonNo(postId, actor, p.authorId == actor.value)
         community.insertComment(postId, parentId, actor, anon, mask(text), now)
+        // 답글이면 원댓글 쓴 사람에게 '답글', 글쓴이에게는 '댓글'. 같은 사람이면 답글 한 번만, 본인에게는 보내지 않는다
+        val replyTo = parent?.takeIf { !it.deleted && it.hidden == null }?.authorId?.takeIf { it != actor.value }
+        if (replyTo != null) pushTo(UserId(replyTo), p, "COMMUNITY_REPLY", "내 댓글에 새 답글이 달렸습니다", now)
+        if (p.authorId != actor.value && p.authorId != replyTo) pushTo(UserId(p.authorId), p, "COMMUNITY_COMMENT", "내 글에 새 댓글이 달렸습니다", now)
         return detail(community.findPost(postId)!!, actor)
+    }
+
+    /**
+     * COM-009 댓글·답글 푸시. 잠금 화면을 남이 볼 수 있으므로 글 제목·댓글 내용·게시판 이름은 넣지 않는다.
+     * 라운지에는 기관이 없어, 받는 사람이 그 게시판 자격을 가진 기관으로 이벤트를 남긴다. 자격을 잃은 사람에게는 보내지 않는다.
+     */
+    private fun pushTo(to: UserId, post: PostRow, template: String, body: String, now: Instant) {
+        val spec = post.board
+        val affiliations = if (spec.audience == "PARENT") community.parentAffiliations(to) else community.staffAffiliations(to)
+        val institution = affiliations.firstOrNull {
+            when {
+                spec.scope == "INSTITUTION" -> it.institutionId == spec.institutionId
+                spec.audience == "OWNER" -> it.role == "OWNER"
+                spec.audience == "STAFF" -> it.role == "ADMIN" || it.role == "TEACHER"
+                else -> true
+            }
+        } ?: return
+        val id = InstitutionId(institution.institutionId)
+        val data = mapOf("type" to "community", "postId" to post.id.toString())
+        outbox.publish(
+            if (spec.audience == "PARENT") ParentPushRequested(id, template, "커뮤니티", body, data, listOf(to), now)
+            else TeacherPushRequested(id, template, "커뮤니티", body, data, listOf(to), now),
+        )
     }
 
     @Transactional
