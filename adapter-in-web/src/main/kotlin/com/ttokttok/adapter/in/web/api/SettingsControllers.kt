@@ -178,7 +178,7 @@ class PublicStaffInvitationController(
     fun accept(@PathVariable token: String, @Valid @RequestBody req: AcceptRequest): AuthController.AuthResponse {
         val user = invitations.accept(token, req.password)
         val session = sessions.start(user.userId, false)
-        val pair = tokens.issue(user.userId, false, session.jti, session.expiresAt)
+        val pair = tokens.issue(user.userId, false, session.jti)
         return AuthController.AuthResponse(pair.accessToken, pair.refreshToken, pair.accessExpiresAt, user.toResponse())
     }
 }

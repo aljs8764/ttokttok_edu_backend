@@ -141,7 +141,7 @@ class AuthController(
     }
 
     private fun issue(user: AuthenticatedUser, session: SessionUseCase.Session): AuthResponse {
-        val pair = tokens.issue(user.userId, session.rememberMe, session.jti, session.expiresAt)
+        val pair = tokens.issue(user.userId, session.rememberMe, session.jti)
         return AuthResponse(pair.accessToken, pair.refreshToken, pair.accessExpiresAt, user.toResponse())
     }
 }

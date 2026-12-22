@@ -35,10 +35,14 @@ class TokenService(
         .withSecretKey(SecretKeySpec(Base64.getDecoder().decode(secretB64), "HmacSHA256"))
         .macAlgorithm(MacAlgorithm.HS256).build()
 
-    fun issue(userId: UserId, rememberMe: Boolean, refreshJti: UUID, refreshExpiresAt: Instant, now: Instant = Instant.now()): TokenPair {
+    /**
+     * JWT 의 iat·exp 는 디코더가 벽시계로 검증하므로 벽시계 기준으로 찍는다.
+     * refresh 의 실제 만료·폐기는 DB 세션(ClockPort 기준, SessionService)이 판단한다.
+     */
+    fun issue(userId: UserId, rememberMe: Boolean, refreshJti: UUID, now: Instant = Instant.now()): TokenPair {
         val accessExp = now.plus(accessTtl)
         val access = encode(userId, TYPE_ACCESS, now, accessExp, UUID.randomUUID())
-        val refresh = encode(userId, TYPE_REFRESH, now, refreshExpiresAt, refreshJti, rememberMe)
+        val refresh = encode(userId, TYPE_REFRESH, now, now.plus(if (rememberMe) rememberMeTtl else refreshTtl), refreshJti, rememberMe)
         return TokenPair(access, refresh, accessExp)
     }
 
