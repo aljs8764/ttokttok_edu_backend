@@ -1,5 +1,6 @@
 package com.ttokttok.adapter.out.persistence.repository
 
+import com.ttokttok.adapter.out.persistence.entity.InstitutionChurnPolicyEntity
 import com.ttokttok.adapter.out.persistence.entity.StaffMemoAckEntity
 import com.ttokttok.adapter.out.persistence.entity.StaffMemoEntity
 import com.ttokttok.adapter.out.persistence.entity.StaffMemoUserKey
@@ -23,3 +24,5 @@ interface StaffMemoJpaRepository : JpaRepository<StaffMemoEntity, UUID> {
 interface StaffMemoAckJpaRepository : JpaRepository<StaffMemoAckEntity, StaffMemoUserKey>
 
 interface UserDashboardLayoutJpaRepository : JpaRepository<UserDashboardLayoutEntity, UserDashboardLayoutKey>
+
+interface InstitutionChurnPolicyJpaRepository : JpaRepository<InstitutionChurnPolicyEntity, UUID>

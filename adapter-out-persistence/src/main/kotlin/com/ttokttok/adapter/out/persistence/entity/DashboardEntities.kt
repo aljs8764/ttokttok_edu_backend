@@ -54,3 +54,16 @@ class UserDashboardLayoutEntity(
 )
 
 data class UserDashboardLayoutKey(var userId: UUID? = null, var kind: String? = null) : Serializable
+
+/** DASH-013 기관별 이탈 위험 기준 (reasons = 쉼표로 이은 징후 이름) */
+@Entity @Table(name = "institution_churn_policy")
+class InstitutionChurnPolicyEntity(
+    @Id var institutionId: UUID,
+    var reasons: String,
+    var threshold: Int,
+    var minAbsences: Int,
+    var absenceRisePct: Int,
+    var unreadPct: Int,
+    var updatedBy: UUID,
+    var updatedAt: Instant,
+)

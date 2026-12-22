@@ -1,5 +1,8 @@
 package com.ttokttok.application.service
 
+import com.ttokttok.application.port.`in`.ChurnPolicy
+import com.ttokttok.application.port.`in`.ChurnPolicyUseCase
+import com.ttokttok.application.port.`in`.ChurnReason
 import com.ttokttok.application.port.`in`.ChurnRisk
 import com.ttokttok.application.port.`in`.DashboardLayoutUseCase
 import com.ttokttok.application.port.`in`.DashboardWidget
@@ -15,6 +18,7 @@ import com.ttokttok.application.port.`in`.StaffMemoUseCase
 import com.ttokttok.application.port.`in`.StaffMemoView
 import com.ttokttok.application.port.`in`.TeacherDashboard
 import com.ttokttok.application.port.`in`.TeacherDashboardQuery
+import com.ttokttok.application.port.out.ChurnPolicyPort
 import com.ttokttok.application.port.out.ChurnSignal
 import com.ttokttok.application.port.out.ClockPort
 import com.ttokttok.application.port.out.DashboardLayoutPort
@@ -39,8 +43,9 @@ import java.util.UUID
 class OwnerDashboardService(
     private val guard: AccessGuard,
     private val board: RoleDashboardPort,
+    private val churnPolicies: ChurnPolicyPort,
     private val clock: ClockPort,
-) : OwnerDashboardQuery {
+) : OwnerDashboardQuery, ChurnPolicyUseCase {
 
     @Transactional(readOnly = true)
     override fun kpi(actor: UserId, institutionId: InstitutionId): OwnerKpi {
@@ -85,10 +90,32 @@ class OwnerDashboardService(
     override fun churnRisks(actor: UserId, institutionId: InstitutionId, limit: Int): List<ChurnRisk> {
         guard.requireManager(actor, institutionId)
         if (limit !in 1..50) throw InvalidInputException("INVALID_LIMIT", "limit은 1~50입니다")
+        val policy = churnPolicies.find(institutionId) ?: ChurnPolicy()
         return board.churnSignals(institutionId, clock.today())
-            .mapNotNull(::score)
+            .mapNotNull { score(it, policy) }
             .sortedWith(compareByDescending<ChurnRisk> { it.score }.thenBy { it.studentName })
             .take(limit)
+    }
+
+    @Transactional(readOnly = true)
+    override fun churnPolicy(actor: UserId, institutionId: InstitutionId): ChurnPolicy {
+        guard.requireManager(actor, institutionId)
+        return churnPolicies.find(institutionId) ?: ChurnPolicy()
+    }
+
+    @Transactional
+    override fun save(actor: UserId, institutionId: InstitutionId, policy: ChurnPolicy): ChurnPolicy {
+        guard.requireManager(actor, institutionId)
+        if (policy.reasons.isEmpty()) throw InvalidInputException("INVALID_REASONS", "이탈 징후를 하나 이상 골라 주세요")
+        if (policy.threshold !in 15..100 || policy.minAbsences !in 1..10 || policy.absenceRisePct !in 5..100 || policy.unreadPct !in 10..100) {
+            throw InvalidInputException("INVALID_POLICY", "이탈 위험 기준 값이 범위를 벗어났습니다")
+        }
+        // 고른 징후를 모두 더해도 기준 점수에 못 미치면 목록이 항상 비므로 받지 않는다
+        if (minOf(policy.reasons.sumOf { it.weight }, 100) < policy.threshold) {
+            throw InvalidInputException("THRESHOLD_UNREACHABLE", "고른 징후의 점수를 모두 더해도 기준 점수보다 낮습니다")
+        }
+        churnPolicies.save(institutionId, policy, actor, clock.now())
+        return policy
     }
 
     @Transactional(readOnly = true)
@@ -102,29 +129,29 @@ class OwnerDashboardService(
         board.institutionCards(actor, clock.today(), clock.now())
 
     companion object {
-        /** 이 점수 이상만 목록에 올린다 */
-        const val CHURN_THRESHOLD = 40
-
         /**
-         * 규칙 기반 이탈 위험 점수 (0~100). 학습 모델이 아니라 설명 가능한 규칙만 쓴다.
+         * 규칙 기반 이탈 위험 점수 (0~100). 학습 모델이 아니라 설명 가능한 규칙만 쓴다. 기준은 기관이 조절한다([ChurnPolicy], 아래는 기본값).
          *  - 결석 증가 +40: 최근 28일 결석률이 그 전 28일보다 20%p 이상 높고 최근 결석 3회 이상
          *  - 알림장 미열람 +25: 최근 30일 받은 알림장 3건 이상 중 70% 이상을 보호자 아무도 안 읽음
          *  - 상담일지 퇴원 언급 +30: 최근 60일
          *  - 연체 +20, 최근 90일 휴원 이력 +15
          */
-        fun score(s: ChurnSignal): ChurnRisk? {
-            var score = 0
-            val reasons = mutableListOf<String>()
+        fun score(s: ChurnSignal, policy: ChurnPolicy = ChurnPolicy()): ChurnRisk? {
             val recentRate = if (s.scheduledRecent > 0) s.absentRecent.toDouble() / s.scheduledRecent else 0.0
             val beforeRate = if (s.scheduledBefore > 0) s.absentBefore.toDouble() / s.scheduledBefore else 0.0
-            if (s.absentRecent >= 3 && recentRate - beforeRate >= 0.20) { score += 40; reasons += "ABSENCE_UP" }
-            if (s.noticesRecent >= 3 && s.noticesUnread.toDouble() / s.noticesRecent >= 0.7) { score += 25; reasons += "UNREAD" }
-            if (s.counselMentionsWithdraw) { score += 30; reasons += "COUNSEL_WITHDRAW" }
-            if (s.overdueInvoices > 0) { score += 20; reasons += "OVERDUE" }
-            if (s.pausedRecently) { score += 15; reasons += "PAUSED_BEFORE" }
-            if (score < CHURN_THRESHOLD) return null
+            val reasons = ChurnReason.entries.filter { reason ->
+                reason in policy.reasons && when (reason) {
+                    ChurnReason.ABSENCE_UP -> s.absentRecent >= policy.minAbsences && recentRate - beforeRate >= policy.absenceRisePct / 100.0
+                    ChurnReason.UNREAD -> s.noticesRecent >= 3 && s.noticesUnread.toDouble() / s.noticesRecent >= policy.unreadPct / 100.0
+                    ChurnReason.COUNSEL_WITHDRAW -> s.counselMentionsWithdraw
+                    ChurnReason.OVERDUE -> s.overdueInvoices > 0
+                    ChurnReason.PAUSED_BEFORE -> s.pausedRecently
+                }
+            }
+            val score = minOf(reasons.sumOf { it.weight }, 100)
+            if (score < policy.threshold) return null
             return ChurnRisk(
-                s.studentId, s.studentName, s.classroomNames, minOf(score, 100), reasons,
+                s.studentId, s.studentName, s.classroomNames, score, reasons.map { it.name },
                 s.absentRecent, s.absentBefore, s.lastCounselOn,
             )
         }

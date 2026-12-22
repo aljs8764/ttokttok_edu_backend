@@ -84,6 +84,23 @@ data class ChurnRisk(
     val lastCounselOn: LocalDate?,
 )
 
+/** DASH-013 이탈 징후와 점수 */
+enum class ChurnReason(val weight: Int) { ABSENCE_UP(40), UNREAD(25), COUNSEL_WITHDRAW(30), OVERDUE(20), PAUSED_BEFORE(15) }
+
+/** DASH-013 기관별 판정 기준. 값을 주지 않으면 기본 기준 */
+data class ChurnPolicy(
+    /** 점수에 넣을 징후 */
+    val reasons: Set<ChurnReason> = ChurnReason.entries.toSet(),
+    /** 이 점수 이상만 목록에 올린다 */
+    val threshold: Int = 40,
+    /** 결석 증가: 최근 28일 결석이 이 횟수 이상 */
+    val minAbsences: Int = 3,
+    /** 결석 증가: 결석률이 그 전 28일보다 이만큼(%p) 이상 높음 */
+    val absenceRisePct: Int = 20,
+    /** 미열람: 최근 30일 알림장(3건 이상) 중 안 읽은 비율(%) */
+    val unreadPct: Int = 70,
+)
+
 /** DASH-014 교직원 현황 */
 data class StaffTodayRow(
     val userId: UUID,
@@ -115,9 +132,15 @@ interface OwnerDashboardQuery {
     fun inbox(actor: UserId, institutionId: InstitutionId): List<InboxItem>
     fun billing(actor: UserId, institutionId: InstitutionId): OwnerBilling
     fun churnRisks(actor: UserId, institutionId: InstitutionId, limit: Int): List<ChurnRisk>
+    fun churnPolicy(actor: UserId, institutionId: InstitutionId): ChurnPolicy
     fun staff(actor: UserId, institutionId: InstitutionId): OwnerStaff
     /** 원장·실장으로 소속된 모든 기관 (기관 헤더 불필요) */
     fun institutions(actor: UserId): List<InstitutionCard>
+}
+
+/** DASH-013 이탈 위험 기준 변경 (원장·실장) */
+interface ChurnPolicyUseCase {
+    fun save(actor: UserId, institutionId: InstitutionId, policy: ChurnPolicy): ChurnPolicy
 }
 
 // ───────── 교사 대시보드 ─────────

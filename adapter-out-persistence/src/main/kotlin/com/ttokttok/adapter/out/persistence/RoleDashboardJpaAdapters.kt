@@ -2,13 +2,17 @@ package com.ttokttok.adapter.out.persistence
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import com.ttokttok.adapter.out.persistence.entity.InstitutionChurnPolicyEntity
 import com.ttokttok.adapter.out.persistence.entity.StaffMemoEntity
 import com.ttokttok.adapter.out.persistence.entity.StaffMemoTargetEntity
 import com.ttokttok.adapter.out.persistence.entity.UserDashboardLayoutEntity
 import com.ttokttok.adapter.out.persistence.entity.UserDashboardLayoutKey
+import com.ttokttok.adapter.out.persistence.repository.InstitutionChurnPolicyJpaRepository
 import com.ttokttok.adapter.out.persistence.repository.MembershipJpaRepository
 import com.ttokttok.adapter.out.persistence.repository.StaffMemoJpaRepository
 import com.ttokttok.adapter.out.persistence.repository.UserDashboardLayoutJpaRepository
+import com.ttokttok.application.port.`in`.ChurnPolicy
+import com.ttokttok.application.port.`in`.ChurnReason
 import com.ttokttok.application.port.`in`.ConsultToday
 import com.ttokttok.application.port.`in`.CoverNeeded
 import com.ttokttok.application.port.`in`.DashboardWidget
@@ -31,6 +35,7 @@ import com.ttokttok.application.port.`in`.TeacherWork
 import com.ttokttok.application.port.`in`.TodoAbsence
 import com.ttokttok.application.port.`in`.TodoStudent
 import com.ttokttok.application.port.`in`.UnansweredConversation
+import com.ttokttok.application.port.out.ChurnPolicyPort
 import com.ttokttok.application.port.out.ChurnSignal
 import com.ttokttok.application.port.out.DashboardLayoutPort
 import com.ttokttok.application.port.out.RoleDashboardPort
@@ -683,5 +688,23 @@ class DashboardLayoutJpaAdapter(private val repo: UserDashboardLayoutJpaReposito
     override fun delete(user: UserId, kind: String) {
         val key = UserDashboardLayoutKey(user.value, kind)
         if (repo.existsById(key)) repo.deleteById(key)
+    }
+}
+
+/** DASH-013 기관별 이탈 위험 기준 */
+@Component
+class ChurnPolicyJpaAdapter(private val repo: InstitutionChurnPolicyJpaRepository) : ChurnPolicyPort {
+    override fun find(institutionId: InstitutionId): ChurnPolicy? = repo.findByIdOrNull(institutionId.value)?.let { e ->
+        val names = e.reasons.split(',').toSet()
+        ChurnPolicy(ChurnReason.entries.filter { it.name in names }.toSet(), e.threshold, e.minAbsences, e.absenceRisePct, e.unreadPct)
+    }
+
+    override fun save(institutionId: InstitutionId, policy: ChurnPolicy, actor: UserId, now: Instant) {
+        repo.save(
+            InstitutionChurnPolicyEntity(
+                institutionId.value, policy.reasons.sorted().joinToString(",") { it.name },
+                policy.threshold, policy.minAbsences, policy.absenceRisePct, policy.unreadPct, actor.value, now,
+            ),
+        )
     }
 }

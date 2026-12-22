@@ -1,5 +1,6 @@
 package com.ttokttok.application.port.out
 
+import com.ttokttok.application.port.`in`.ChurnPolicy
 import com.ttokttok.application.port.`in`.ConsultToday
 import com.ttokttok.application.port.`in`.DashboardWidget
 import com.ttokttok.application.port.`in`.EventFollowUp
@@ -89,6 +90,13 @@ interface StaffMemoPort {
     /** 받는 교직원 user id (to_all 이면 기관 교직원 전원, 작성자 제외) */
     fun recipients(institutionId: InstitutionId, memoId: UUID): List<UserId>
     fun staffIds(institutionId: InstitutionId): Set<UUID>
+}
+
+/** DASH-013 기관별 이탈 위험 기준 */
+interface ChurnPolicyPort {
+    /** 저장한 적이 없으면 null */
+    fun find(institutionId: InstitutionId): ChurnPolicy?
+    fun save(institutionId: InstitutionId, policy: ChurnPolicy, actor: UserId, now: Instant)
 }
 
 interface DashboardLayoutPort {
