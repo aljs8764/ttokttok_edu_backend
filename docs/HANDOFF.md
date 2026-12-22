@@ -215,10 +215,11 @@
   - 그대로 둔 JDBC: ShedLock 의 `JdbcTemplateLockProvider`(라이브러리 내부 잠금 테이블, `usingDbTime`), 통합 테스트의 검증용 `JdbcTemplate`
   - 동작 차이(작음): 일부 "on conflict do update" 저장은 엔티티 merge(조회 후 insert/update)로 바뀜(동시 첫 저장이 겹치면 유니크 위반 가능), 상담 슬롯·결석 신청·커뮤니티 신고의 중복은 예외 대신 on conflict do nothing 으로 null 반환, 셔틀 운행 시작은 saveAndFlush 로 중복 운행을 즉시 감지
   - 컴파일·테스트·기동 미검증(사용자 결정). 첫 빌드·기동 때 확인할 것: `ddl-auto: validate` 스키마 검증(엔티티 104개), Repository JPQL 파싱(기동 시), 네이티브 결과 타입(`Row` 변환)
-- 앱 알림 센터(PAR-002)·교사앱 비밀번호 찾기(AUTH-004) (2026-12-22, 컴파일·테스트 미실행)
+- 앱 알림 센터(PAR-002)·교사앱 비밀번호 찾기(AUTH-004) (2026-12-22, 실기기 미확인)
   - 백엔드 V28 `parent_notification`: 학부모 푸시를 보내는 `ProcessOutboxService` 가 첫 시도 때 받는 사람마다 한 행 기록(기기가 없어 푸시를 못 받아도 남음, 기관이 SET-004 로 끈 종류는 안 남음). 제목·본문·이동 정보는 FieldCrypto 암호화, 90일 보관(`ParentNotificationPurgeScheduler` 매일 04:30 KST). API: `GET /api/v1/me/notifications?before={id}&limit`, `GET /me/notifications/unread-count`, `POST /me/notifications/read {upTo}`. CoreLoopIntegrationTest 에 검증 추가
   - 앱: 학부모 홈 종 아이콘 → `/notifications`(열면 읽음 처리, 누르면 푸시와 같은 화면으로 이동), 교사 로그인 "비밀번호를 잊으셨나요?" → `/forgot-password`(기존 `POST /auth/password/temp`)
   - 주의: 학부모 계정은 이메일이 없어 비밀번호 찾기를 쓸 수 없다(SMS 인증 필요, Open Issue 1). V28 적용 전에 보낸 알림은 알림 센터에 없다
+- CI 정비 (2026-12-22): 백엔드 통합 테스트 기준일이 2026-10-05 고정이라 refresh 만료(14일)가 지난 10-19 이후 항상 실패하던 것을 '지난 월요일' 계산으로 수정. 앱 저장소에 CI(`flutter analyze`·`flutter test`) 추가하고 그때 드러난 기존 컴파일 오류 3곳(ClassAttendanceController.build async 누락, 출퇴근 화면 null 검사, 네이버 로그인 import) 수정. Android·iOS 빌드와 실기기는 미확인
 - 영속 계층 점검 (2026-12-22): main `faba902` CI(`./gradlew build`, PostgreSQL 통합 테스트로 app-api 기동)가 통과해 엔티티 스키마 검증·JPQL 파싱은 확인됨. 네이티브 쿼리의 테이블·컬럼·파라미터 이름은 V1~V27 과 스크립트로 정적 대조해 불일치 없음(통합 테스트가 부르지 않는 쿼리의 실행 결과는 미확인)
 
 ## 남은 일

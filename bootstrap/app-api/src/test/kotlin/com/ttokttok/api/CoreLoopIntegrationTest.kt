@@ -24,10 +24,18 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request
 import java.time.Instant
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * 테스트 기준일 = 지난 월요일. JWT 검증은 실제 시각을 쓰므로 날짜를 고정하면
+ * refresh 만료(기준일 + 14일)가 지난 뒤로 로그인이 항상 실패한다.
+ */
+internal fun lastMonday(): LocalDate = LocalDate.now(ZoneId.of("Asia/Seoul")).with(TemporalAdjusters.previous(DayOfWeek.MONDAY))
 
 /**
  * S1 Core Loop 인수 테스트 (스펙 1장 목표):
@@ -59,7 +67,7 @@ class CoreLoopIntegrationTest {
     @Autowired lateinit var batch: DailyAttendanceBatchUseCase
     @Autowired lateinit var pushPort: SendPushPort
 
-    private val monday = LocalDate.of(2026, 10, 5)
+    private val monday = lastMonday()
     private val push get() = pushPort as RecordingPushSender
 
     // 테스트끼리 데이터가 겹치지 않도록 실행마다 고유 이메일·번호 사용
