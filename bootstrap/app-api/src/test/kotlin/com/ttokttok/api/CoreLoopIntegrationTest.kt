@@ -231,6 +231,43 @@ class CoreLoopIntegrationTest {
         call(HttpMethod.POST, "/api/v1/auth/refresh", null, null, mapOf("refreshToken" to refresh)).expect(200)["accessToken"].isTextual shouldBe true
     }
 
+    @Test
+    fun `커뮤니티 댓글·답글 푸시 - 받을 사람에게만, 내용은 싣지 않는다`() {
+        val owner = call(HttpMethod.POST, "/api/v1/auth/institutions", null, null,
+            mapOf("institutionName" to "C학원", "ownerName" to "원장C", "email" to "c-$run@ttok.dev", "password" to "Passw0rd!")).expect(201)
+        val ownerToken = owner["accessToken"].asText()
+        val instId = owner["user"]["memberships"][0]["institutionId"].asText()
+        call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
+            mapOf("name" to "교사C", "email" to "tc-$run@ttok.dev", "temporaryPassword" to "Temp1234!", "role" to "TEACHER")).expect(201)
+        val teacherToken = call(HttpMethod.POST, "/api/v1/auth/login", null, null,
+            mapOf("loginId" to "tc-$run@ttok.dev", "password" to "Temp1234!")).expect(200)["accessToken"].asText()
+        listOf(ownerToken to "fcm-owner-$run", teacherToken to "fcm-teacher-$run").forEach { (token, device) ->
+            call(HttpMethod.PUT, "/api/v1/me/devices", token, null, mapOf("flavor" to "TEACHER", "platform" to "IOS", "token" to device)).expect(204)
+            call(HttpMethod.POST, "/api/v1/community/rules", token, null, null).expect(200)
+        }
+        val postId = call(HttpMethod.POST, "/api/v1/community/boards/I-$instId-STAFF/posts", ownerToken, null,
+            mapOf("category" to "FREE", "title" to "비밀 제목", "body" to "본문")).expect(201)["post"]["id"].asText()
+
+        // 교사 댓글 → 글쓴이에게만
+        val commentId = call(HttpMethod.POST, "/api/v1/community/posts/$postId/comments", teacherToken, null,
+            mapOf("body" to "비밀 댓글")).expect(201)["comments"][0]["id"].asText()
+        drainOutbox()
+        push.sent shouldHaveSize 1
+        push.sent[0].tokens shouldBe listOf("fcm-owner-$run")
+        push.sent[0].title shouldBe "커뮤니티"
+        push.sent[0].body shouldBe "내 글에 새 댓글이 달렸습니다"
+        push.sent[0].data shouldBe mapOf("type" to "community", "postId" to postId)
+
+        // 글쓴이 답글 → 댓글 쓴 사람에게만, 본인 글의 댓글 알림은 없다
+        push.sent.clear()
+        call(HttpMethod.POST, "/api/v1/community/posts/$postId/comments", ownerToken, null,
+            mapOf("parentId" to commentId, "body" to "답글")).expect(201)
+        drainOutbox()
+        push.sent shouldHaveSize 1
+        push.sent[0].tokens shouldBe listOf("fcm-teacher-$run")
+        push.sent[0].body shouldBe "내 댓글에 새 답글이 달렸습니다"
+    }
+
     // ── helpers ──
     private fun drainOutbox() { while (processOutbox.processBatch(50) > 0) Unit }
 

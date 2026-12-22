@@ -188,7 +188,8 @@
   - 안전: 첫 글·댓글 전에 이용 규칙 동의(`RULES_REQUIRED`), 전화번호·이메일 자동 가림, 금칙어 차단(`CommunityService.BANNED` — 운영하며 보강), 글 10분 5건·댓글 1분 10건 제한, 신고(사유 5종, 1인 1회, 본인 글 불가) 서로 다른 신고 라운지 5·기관 3건이면 REPORTED 숨김(작성자에게만 보임).
   - 운영사(COM-008): `/platform/community/reports?status=OPEN|RESOLVED`, `/platform/community/{POST|COMMENT}/{id}/resolve`{action HIDE·RESTORE·DELETE·DISMISS}·`sanction`{days 1·7·30|null=영구, reason}·`lift-sanction`. 콘솔에도 작성자 신원은 안 보이고 글·댓글로만 제재. 수사기관 요청 등은 DB 에서 author_id 조회.
   - 웹 `/community`(소통 메뉴, 원장·실장·교사), 운영 콘솔 '커뮤니티 신고' 탭. 앱 `/community`·`/community/me`·`/community/posts/:id` — 교사앱 계정 메뉴, 학부모앱 더보기 '학부모 커뮤니티'. 학생앱 없음.
-  - 남은 것: 댓글 알림 푸시(현재 푸시 이벤트가 기관 단위라 '내 활동' 새 댓글 수만), 금칙어 목록 운영 관리 화면, 이미지 첨부(익명성·초상권 때문에 보류), 신고 처리 결과 통지
+  - 댓글·답글 푸시 (2026-12-22): 댓글 → 글쓴이(`COMMUNITY_COMMENT`), 답글 → 원댓글 쓴 사람(`COMMUNITY_REPLY`), 둘이 같은 사람이면 답글 한 번만, 본인 제외. 학부모 게시판은 학부모앱(알림 센터에도 기록), 나머지는 교사앱. 익명성 때문에 글 제목·내용·게시판 이름은 싣지 않는다. 라운지는 받는 사람의 자격 기관으로 outbox 를 남기고, 자격을 잃은 사람에게는 보내지 않는다. data `{type: community, postId}` → 앱이 글 상세를 연다. 끄기 설정은 없음
+  - 남은 것: 금칙어 목록 운영 관리 화면, 이미지 첨부(익명성·초상권 때문에 보류), 신고 처리 결과 통지
 - 앱 UI/UX 디자인 적용 (2026-10-13, 앱 f2096fb): 기준 = 프로젝트 문서 `claude/design/app_uiux_design.md`·디자인 캔버스(42화면). 이번엔 P1 핵심 화면 + 공통 테마.
   - 공통: `app/theme.dart` 토큰 교체(Ink #17233A·Ground #F4F2EC·Accent #FFCE3D, 등원 #E3EAFD/#1F47B8·하원 #FCE9DA/#9A400A·버튼 #C2560F·예정·경고 bg/fg 쌍, 모서리 카드 16–22·버튼 16), 서체 IBM Plex Sans KR 번들(`assets/fonts`, OFL → **flutter pub get 다시**). Accent 노랑은 흰 바탕 글자 대비가 안 나와 채움 전용, 기존에 글자·아이콘으로 쓰던 `AppColors.accent` 는 `highlight`(#D9480F)로 바꿈. 기존 의미 이름(primary·success·info 등)은 새 토큰에 연결해 나머지 화면도 색이 따라감. `StatusBadge`·`Pill.tone` bg/fg 쌍, `core/widgets/logo_mark.dart`
   - 로그인(P_Login·T_Login): 학부모 Ground 라이트, 교사 Ink 다크 + Accent 로그인 버튼, 간편 로그인 2열. 비밀번호 찾기는 교사앱만(2026-12-22 추가)
