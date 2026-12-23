@@ -85,7 +85,7 @@ class CommunityJpaAdapter(
     ).map { CommunityAffiliation(it[0] as UUID, it[1] as String, "PARENT", it[2] as String?) }
 
     override fun member(user: UserId): CommunityMemberRow? =
-        members.findByIdOrNull(user.value)?.let { CommunityMemberRow(it.rulesAgreedAt, it.activitySeenAt) }
+        members.findByIdOrNull(user.value)?.let { CommunityMemberRow(it.rulesAgreedAt, it.activitySeenAt, it.pushEnabled) }
 
     override fun agreeRules(user: UserId, now: Instant) {
         val m = members.findByIdOrNull(user.value) ?: CommunityMemberEntity(user.value)
@@ -96,6 +96,12 @@ class CommunityJpaAdapter(
     override fun markActivitySeen(user: UserId, now: Instant) {
         val m = members.findByIdOrNull(user.value) ?: CommunityMemberEntity(user.value)
         m.activitySeenAt = now
+        members.save(m)
+    }
+
+    override fun setPushEnabled(user: UserId, enabled: Boolean) {
+        val m = members.findByIdOrNull(user.value) ?: CommunityMemberEntity(user.value)
+        m.pushEnabled = enabled
         members.save(m)
     }
 

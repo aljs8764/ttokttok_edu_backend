@@ -169,6 +169,7 @@ class CommunityService(
         return CommunityMe(
             rulesAgreed = m?.rulesAgreedAt != null, sanctionedUntil = s?.untilAt, sanctionPermanent = s != null && s.untilAt == null,
             sanctionReason = s?.reason, newComments = community.newCommentsOnMyPosts(actor, m?.activitySeenAt),
+            pushEnabled = m?.pushEnabled ?: true,
         )
     }
 
@@ -176,6 +177,12 @@ class CommunityService(
     override fun agreeRules(actor: UserId): CommunityMe {
         if (access(actor).boards.isEmpty()) throw ForbiddenException("이 게시판을 이용할 수 없습니다")
         community.agreeRules(actor, clock.now())
+        return me(actor)
+    }
+
+    @Transactional
+    override fun setPushEnabled(actor: UserId, enabled: Boolean): CommunityMe {
+        community.setPushEnabled(actor, enabled)
         return me(actor)
     }
 
@@ -264,9 +271,10 @@ class CommunityService(
 
     /**
      * COM-009 댓글·답글 푸시. 잠금 화면을 남이 볼 수 있으므로 글 제목·댓글 내용·게시판 이름은 넣지 않는다.
-     * 라운지에는 기관이 없어, 받는 사람이 그 게시판 자격을 가진 기관으로 이벤트를 남긴다. 자격을 잃은 사람에게는 보내지 않는다.
+     * 라운지에는 기관이 없어, 받는 사람이 그 게시판 자격을 가진 기관으로 이벤트를 남긴다. 자격을 잃은 사람과 푸시를 끈 사람에게는 보내지 않는다.
      */
     private fun pushTo(to: UserId, post: PostRow, template: String, body: String, now: Instant) {
+        if (community.member(to)?.pushEnabled == false) return
         val spec = post.board
         val affiliations = if (spec.audience == "PARENT") community.parentAffiliations(to) else community.staffAffiliations(to)
         val institution = affiliations.firstOrNull {

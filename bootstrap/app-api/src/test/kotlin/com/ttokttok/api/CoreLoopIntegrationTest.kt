@@ -266,6 +266,20 @@ class CoreLoopIntegrationTest {
         push.sent shouldHaveSize 1
         push.sent[0].tokens shouldBe listOf("fcm-teacher-$run")
         push.sent[0].body shouldBe "내 댓글에 새 답글이 달렸습니다"
+
+        // 글쓴이가 푸시를 끄면 안 가고(새 댓글 수는 그대로 셈), 다시 켜면 간다
+        push.sent.clear()
+        val mePath = "/api/v1/community/me"
+        call(HttpMethod.GET, mePath, ownerToken, null, null).expect(200)["pushEnabled"].asBoolean() shouldBe true
+        call(HttpMethod.PUT, "$mePath/push", ownerToken, null, mapOf("enabled" to false)).expect(200)["pushEnabled"].asBoolean() shouldBe false
+        call(HttpMethod.POST, "/api/v1/community/posts/$postId/comments", teacherToken, null, mapOf("body" to "두 번째 댓글")).expect(201)
+        drainOutbox()
+        push.sent shouldHaveSize 0
+        call(HttpMethod.GET, mePath, ownerToken, null, null).expect(200)["newComments"].asInt() shouldBe 2
+        call(HttpMethod.PUT, "$mePath/push", ownerToken, null, mapOf("enabled" to true)).expect(200)["rulesAgreed"].asBoolean() shouldBe true
+        call(HttpMethod.POST, "/api/v1/community/posts/$postId/comments", teacherToken, null, mapOf("body" to "세 번째 댓글")).expect(201)
+        drainOutbox()
+        push.sent shouldHaveSize 1
     }
 
     // ── helpers ──

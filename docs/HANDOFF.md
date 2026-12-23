@@ -189,7 +189,8 @@
   - 안전: 첫 글·댓글 전에 이용 규칙 동의(`RULES_REQUIRED`), 전화번호·이메일 자동 가림, 금칙어 차단(`community_banned_word` — 운영사가 관리), 글 10분 5건·댓글 1분 10건 제한, 신고(사유 5종, 1인 1회, 본인 글 불가) 서로 다른 신고 라운지 5·기관 3건이면 REPORTED 숨김(작성자에게만 보임).
   - 운영사(COM-008): `/platform/community/reports?status=OPEN|RESOLVED`, `/platform/community/{POST|COMMENT}/{id}/resolve`{action HIDE·RESTORE·DELETE·DISMISS}·`sanction`{days 1·7·30|null=영구, reason}·`lift-sanction`. 콘솔에도 작성자 신원은 안 보이고 글·댓글로만 제재. 수사기관 요청 등은 DB 에서 author_id 조회.
   - 웹 `/community`(소통 메뉴, 원장·실장·교사), 운영 콘솔 '커뮤니티 신고' 탭. 앱 `/community`·`/community/me`·`/community/posts/:id` — 교사앱 계정 메뉴, 학부모앱 더보기 '학부모 커뮤니티'. 학생앱 없음.
-  - 댓글·답글 푸시 (2026-12-22): 댓글 → 글쓴이(`COMMUNITY_COMMENT`), 답글 → 원댓글 쓴 사람(`COMMUNITY_REPLY`), 둘이 같은 사람이면 답글 한 번만, 본인 제외. 학부모 게시판은 학부모앱(알림 센터에도 기록), 나머지는 교사앱. 익명성 때문에 글 제목·내용·게시판 이름은 싣지 않는다. 라운지는 받는 사람의 자격 기관으로 outbox 를 남기고, 자격을 잃은 사람에게는 보내지 않는다. data `{type: community, postId}` → 앱이 글 상세를 연다. 끄기 설정은 없음
+  - 댓글·답글 푸시 (2026-12-22): 댓글 → 글쓴이(`COMMUNITY_COMMENT`), 답글 → 원댓글 쓴 사람(`COMMUNITY_REPLY`), 둘이 같은 사람이면 답글 한 번만, 본인 제외. 학부모 게시판은 학부모앱(알림 센터에도 기록), 나머지는 교사앱. 익명성 때문에 글 제목·내용·게시판 이름은 싣지 않는다. 라운지는 받는 사람의 자격 기관으로 outbox 를 남기고, 자격을 잃은 사람에게는 보내지 않는다. data `{type: community, postId}` → 앱이 글 상세를 연다
+  - 댓글 푸시 끄기 (2026-12-24): V31 `community_member.push_enabled`(기본 켜짐, 계정 단위 — 모든 게시판에 적용). `PUT /community/me/push` {enabled}, `GET /community/me` 의 `pushEnabled`. 끄면 푸시와 학부모 알림 센터 기록이 모두 안 남고, '내 활동'의 새 댓글 수는 그대로. 화면: 앱·웹 '내 활동'의 '댓글·답글 알림' 스위치
   - 금칙어 관리 (2026-12-22): V29 `community_banned_word`(기존 코드 목록을 옮김). 운영사 API `/platform/community/banned-words` GET·POST{word}·DELETE `?word=`. 띄어쓰기·기호를 빼고 소문자로 저장, 2~50자, 이미 올라온 글에는 소급하지 않는다
   - 금칙어 웹 화면: 운영 콘솔 '커뮤니티 신고' 탭의 '금칙어' 보기 (웹 `BannedWords.tsx`). 웹 저장소 CI(typecheck·build)도 추가
   - 남은 것: 이미지 첨부(익명성·초상권 때문에 보류), 신고 처리 결과 통지
