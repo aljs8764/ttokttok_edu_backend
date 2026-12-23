@@ -24,7 +24,7 @@ import java.util.UUID
  *  게시판: /community/boards, /community/me, /community/rules
  *  글: /community/boards/{key}/posts, /community/posts/{id}, 댓글: /community/posts/{id}/comments, /community/comments/{id}
  *  공감·신고: /community/{posts|comments}/{id}/like, /report
- *  내 활동: /community/me/posts, /community/me/comments
+ *  내 활동: /community/me/posts, /community/me/comments, 푸시 켜고 끄기: PUT /community/me/push {enabled}
  *  운영사(COM-008): /platform/community/reports, …/{type}/{id}/resolve · sanction · lift-sanction
  *  금칙어(COM-007): /platform/community/banned-words (GET·POST {word}·DELETE ?word=)
  */
@@ -36,6 +36,7 @@ class CommunityController(private val community: CommunityUseCase) {
         @field:NotBlank @field:Size(max = 5000) val body: String,
     )
     data class CommentRequest(val parentId: UUID?, @field:NotBlank @field:Size(max = 1000) val body: String)
+    data class PushRequest(val enabled: Boolean)
     data class ReportRequest(@field:NotBlank val reason: String, @field:Size(max = 300) val memo: String?)
 
     private fun PostRequest.cmd() = CommunityUseCase.WritePost(category.uppercase(), title, body)
@@ -48,6 +49,9 @@ class CommunityController(private val community: CommunityUseCase) {
 
     @PostMapping("/api/v1/community/rules")
     fun agree(@AuthenticationPrincipal jwt: Jwt) = community.agreeRules(jwt.userId())
+
+    @PutMapping("/api/v1/community/me/push")
+    fun push(@AuthenticationPrincipal jwt: Jwt, @RequestBody req: PushRequest) = community.setPushEnabled(jwt.userId(), req.enabled)
 
     @GetMapping("/api/v1/community/boards/{key}/posts")
     fun posts(

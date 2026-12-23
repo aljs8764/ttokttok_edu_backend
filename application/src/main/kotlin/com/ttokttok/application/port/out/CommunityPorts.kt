@@ -63,7 +63,7 @@ data class CommentRow(
     val createdAt: Instant,
 )
 
-data class CommunityMemberRow(val rulesAgreedAt: Instant?, val activitySeenAt: Instant?)
+data class CommunityMemberRow(val rulesAgreedAt: Instant?, val activitySeenAt: Instant?, val pushEnabled: Boolean)
 data class SanctionRow(val untilAt: Instant?, val reason: String)
 
 interface CommunityPort {
@@ -75,6 +75,7 @@ interface CommunityPort {
     fun member(user: UserId): CommunityMemberRow?
     fun agreeRules(user: UserId, now: Instant)
     fun markActivitySeen(user: UserId, now: Instant)
+    fun setPushEnabled(user: UserId, enabled: Boolean)
     fun sanction(user: UserId): SanctionRow?
     fun newCommentsOnMyPosts(user: UserId, since: Instant?): Int
     fun recentPostCount(user: UserId, since: Instant): Int

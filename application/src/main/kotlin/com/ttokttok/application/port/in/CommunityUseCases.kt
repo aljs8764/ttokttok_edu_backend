@@ -67,6 +67,8 @@ data class CommunityMe(
     val sanctionReason: String?,
     /** 마지막으로 '내 활동'을 본 뒤 내 글에 달린 새 댓글 수 */
     val newComments: Int,
+    /** COM-009 댓글·답글 푸시를 받는지 */
+    val pushEnabled: Boolean,
 )
 
 data class LikeResult(val liked: Boolean, val likeCount: Int)
@@ -77,6 +79,7 @@ interface CommunityUseCase {
     fun boards(actor: UserId): List<CommunityBoard>
     fun me(actor: UserId): CommunityMe
     fun agreeRules(actor: UserId): CommunityMe
+    fun setPushEnabled(actor: UserId, enabled: Boolean): CommunityMe
 
     /** sort = LATEST | POPULAR(최근 7일, 공감×2+댓글) */
     fun posts(actor: UserId, boardKey: String, sort: String, category: String?, q: String?, page: Int): CommunityPage

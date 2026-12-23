@@ -100,6 +100,7 @@ class CommunityMemberEntity(
     @Id var userId: UUID,
     var rulesAgreedAt: Instant? = null,
     var activitySeenAt: Instant? = null,
+    var pushEnabled: Boolean = true,
 )
 
 /** COM-007 금칙어 (소문자, 띄어쓰기·기호를 뺀 모양) */
