@@ -20,6 +20,7 @@ import com.ttokttok.application.port.`in`.CommunityBannedWord
 import com.ttokttok.application.port.`in`.CommunityReportView
 import com.ttokttok.application.port.`in`.LikeResult
 import com.ttokttok.application.port.`in`.MyCommunityComment
+import com.ttokttok.application.port.`in`.MyCommunityReport
 import com.ttokttok.application.port.out.BoardSpec
 import com.ttokttok.application.port.out.CommentRow
 import com.ttokttok.application.port.out.CommunityAffiliation
@@ -278,6 +279,21 @@ class CommunityJpaAdapter(
         )
     }
 
+    override fun myReports(user: UserId, offset: Int, limit: Int): List<MyCommunityReport> =
+        reports.findByReporterIdOrderByCreatedAtDesc(user.value, PageRequest.of(offset / limit, limit)).map { r ->
+            val postId = if (r.targetType == "POST") r.targetId else findComment(r.targetId)?.postId
+            val post = postId?.let { findPost(it) }?.takeIf { !it.deleted && it.hidden == null }
+            MyCommunityReport(
+                id = r.id, targetType = r.targetType, postId = post?.id, postTitle = post?.title, reason = r.reason,
+                outcome = when {
+                    r.status == "OPEN" -> "REVIEWING"
+                    r.resolution == "HIDE" || r.resolution == "DELETE" -> "ACTIONED"
+                    else -> "KEPT"
+                },
+                createdAt = r.createdAt, resolvedAt = r.resolvedAt,
+            )
+        }
+
     // ───────── COM-008 운영사 ─────────
     override fun reports(open: Boolean, offset: Int, limit: Int): List<CommunityReportView> {
         // 대상(글·댓글)별로 묶는다. open=true 면 열린 신고가 하나라도 있는 대상, false 면 모두 처리된 대상 (bool_or 집계라 네이티브)
@@ -318,6 +334,8 @@ class CommunityJpaAdapter(
             )
         }
     }
+
+    override fun openReporters(targetType: String, targetId: UUID): List<UUID> = reports.openReporters(targetType, targetId)
 
     override fun resolveReports(targetType: String, targetId: UUID, actor: UserId, resolution: String, now: Instant) {
         reports.resolve(targetType, targetId, actor.value, resolution, now)

@@ -108,6 +108,10 @@ class CommunityController(private val community: CommunityUseCase) {
 
     @GetMapping("/api/v1/community/me/comments")
     fun myComments(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "0") page: Int) = community.myComments(jwt.userId(), page)
+
+    /** 내가 한 신고와 처리 결과 */
+    @GetMapping("/api/v1/community/me/reports")
+    fun myReports(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "0") page: Int) = community.myReports(jwt.userId(), page)
 }
 
 @RestController

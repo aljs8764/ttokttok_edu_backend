@@ -67,7 +67,7 @@ data class CommunityMe(
     val sanctionReason: String?,
     /** 마지막으로 '내 활동'을 본 뒤 내 글에 달린 새 댓글 수 */
     val newComments: Int,
-    /** COM-009 댓글·답글 푸시를 받는지 */
+    /** COM-009 커뮤니티 푸시(댓글·답글·신고 처리 결과)를 받는지 */
     val pushEnabled: Boolean,
 )
 
@@ -98,9 +98,23 @@ interface CommunityUseCase {
 
     fun myPosts(actor: UserId, page: Int): CommunityPage
     fun myComments(actor: UserId, page: Int): List<MyCommunityComment>
+    fun myReports(actor: UserId, page: Int): List<MyCommunityReport>
 }
 
 data class MyCommunityComment(val id: UUID, val postId: UUID, val postTitle: String, val body: String?, val deleted: Boolean, val createdAt: Instant)
+
+/** 내가 한 신고와 처리 결과. 글 제목은 지금도 볼 수 있는 글일 때만 담는다 (숨김·삭제된 글은 null) */
+data class MyCommunityReport(
+    val id: UUID,
+    val targetType: String,
+    val postId: UUID?,
+    val postTitle: String?,
+    val reason: String,
+    /** REVIEWING(검토 중) · ACTIONED(숨김·삭제 조치) · KEPT(문제 없음) */
+    val outcome: String,
+    val createdAt: Instant,
+    val resolvedAt: Instant?,
+)
 
 // ───────── COM-008 운영사 신고 처리 ─────────
 data class CommunityReportView(
