@@ -12,6 +12,7 @@ import com.ttokttok.application.port.`in`.CommunityReportView
 import com.ttokttok.application.port.`in`.CommunityUseCase
 import com.ttokttok.application.port.`in`.LikeResult
 import com.ttokttok.application.port.`in`.MyCommunityComment
+import com.ttokttok.application.port.`in`.MyCommunityReport
 import com.ttokttok.application.port.out.BoardSpec
 import com.ttokttok.application.port.out.ClockPort
 import com.ttokttok.application.port.out.CommunityAffiliation
@@ -31,6 +32,28 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+
+/**
+ * COM-009 커뮤니티 푸시 (댓글·답글·신고 처리 결과). 잠금 화면을 남이 볼 수 있으므로 글 제목·댓글 내용·게시판 이름은 넣지 않는다.
+ * 라운지에는 기관이 없어, 받는 사람이 그 게시판 자격을 가진 기관으로 이벤트를 남긴다. 자격을 잃은 사람과 푸시를 끈 사람에게는 보내지 않는다.
+ */
+private fun CommunityPort.push(outbox: OutboxPort, to: UserId, spec: BoardSpec, template: String, body: String, data: Map<String, String>, now: Instant) {
+    if (member(to)?.pushEnabled == false) return
+    val affiliations = if (spec.audience == "PARENT") parentAffiliations(to) else staffAffiliations(to)
+    val institution = affiliations.firstOrNull {
+        when {
+            spec.scope == "INSTITUTION" -> it.institutionId == spec.institutionId
+            spec.audience == "OWNER" -> it.role == "OWNER"
+            spec.audience == "STAFF" -> it.role == "ADMIN" || it.role == "TEACHER"
+            else -> true
+        }
+    } ?: return
+    val id = InstitutionId(institution.institutionId)
+    outbox.publish(
+        if (spec.audience == "PARENT") ParentPushRequested(id, template, "커뮤니티", body, data, listOf(to), now)
+        else TeacherPushRequested(id, template, "커뮤니티", body, data, listOf(to), now),
+    )
+}
 
 /**
  * COM-001~009 익명 커뮤니티.
@@ -269,29 +292,8 @@ class CommunityService(
         return detail(community.findPost(postId)!!, actor)
     }
 
-    /**
-     * COM-009 댓글·답글 푸시. 잠금 화면을 남이 볼 수 있으므로 글 제목·댓글 내용·게시판 이름은 넣지 않는다.
-     * 라운지에는 기관이 없어, 받는 사람이 그 게시판 자격을 가진 기관으로 이벤트를 남긴다. 자격을 잃은 사람과 푸시를 끈 사람에게는 보내지 않는다.
-     */
-    private fun pushTo(to: UserId, post: PostRow, template: String, body: String, now: Instant) {
-        if (community.member(to)?.pushEnabled == false) return
-        val spec = post.board
-        val affiliations = if (spec.audience == "PARENT") community.parentAffiliations(to) else community.staffAffiliations(to)
-        val institution = affiliations.firstOrNull {
-            when {
-                spec.scope == "INSTITUTION" -> it.institutionId == spec.institutionId
-                spec.audience == "OWNER" -> it.role == "OWNER"
-                spec.audience == "STAFF" -> it.role == "ADMIN" || it.role == "TEACHER"
-                else -> true
-            }
-        } ?: return
-        val id = InstitutionId(institution.institutionId)
-        val data = mapOf("type" to "community", "postId" to post.id.toString())
-        outbox.publish(
-            if (spec.audience == "PARENT") ParentPushRequested(id, template, "커뮤니티", body, data, listOf(to), now)
-            else TeacherPushRequested(id, template, "커뮤니티", body, data, listOf(to), now),
-        )
-    }
+    private fun pushTo(to: UserId, post: PostRow, template: String, body: String, now: Instant) =
+        community.push(outbox, to, post.board, template, body, mapOf("type" to "community", "postId" to post.id.toString()), now)
 
     @Transactional
     override fun deleteComment(actor: UserId, commentId: UUID) {
@@ -341,6 +343,12 @@ class CommunityService(
         if (page !in 0..500) throw InvalidInputException("INVALID_PAGE", "page는 0 이상, size는 1~50입니다")
         return community.myComments(actor, page * PAGE_SIZE, PAGE_SIZE)
     }
+
+    @Transactional(readOnly = true)
+    override fun myReports(actor: UserId, page: Int): List<MyCommunityReport> {
+        if (page !in 0..500) throw InvalidInputException("INVALID_PAGE", "page는 0 이상, size는 1~50입니다")
+        return community.myReports(actor, page * PAGE_SIZE, PAGE_SIZE)
+    }
 }
 
 // ───────── COM-008 운영사 신고 처리 ─────────
@@ -348,6 +356,7 @@ class CommunityService(
 class CommunityModerationService(
     private val guard: PlatformGuard,
     private val community: CommunityPort,
+    private val outbox: OutboxPort,
     private val clock: ClockPort,
 ) : CommunityModerationUseCase {
     private val actions = setOf("HIDE", "RESTORE", "DELETE", "DISMISS")
@@ -371,6 +380,9 @@ class CommunityModerationService(
         if (a !in actions) throw InvalidInputException("INVALID_ACTION", "처리 방법은 HIDE·RESTORE·DELETE·DISMISS 입니다")
         community.authorOf(t, targetId) ?: throw NotFoundException(if (t == "POST") "게시글" else "댓글")
         val now = clock.now()
+        val postId = if (t == "POST") targetId else community.findComment(targetId)?.postId
+        val board = postId?.let { community.findPost(it) }?.board
+        val reporters = community.openReporters(t, targetId)
         when (a) {
             "HIDE" -> community.setHidden(t, targetId, "MODERATED")
             "RESTORE" -> community.setHidden(t, targetId, null)
@@ -378,6 +390,11 @@ class CommunityModerationService(
             "DISMISS" -> Unit
         }
         community.resolveReports(t, targetId, actor, a, now)
+        // 신고한 사람에게 검토가 끝났다고만 알린다. 결과는 '내 활동 > 신고 내역'에서 본다
+        if (board != null) {
+            val data = mapOf("type" to "community", "view" to "reports")
+            reporters.forEach { community.push(outbox, UserId(it), board, "COMMUNITY_REPORT_RESOLVED", "신고하신 내용의 검토가 끝났습니다", data, now) }
+        }
     }
 
     @Transactional

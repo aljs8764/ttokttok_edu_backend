@@ -191,9 +191,10 @@
   - 웹 `/community`(소통 메뉴, 원장·실장·교사), 운영 콘솔 '커뮤니티 신고' 탭. 앱 `/community`·`/community/me`·`/community/posts/:id` — 교사앱 계정 메뉴, 학부모앱 더보기 '학부모 커뮤니티'. 학생앱 없음.
   - 댓글·답글 푸시 (2026-12-22): 댓글 → 글쓴이(`COMMUNITY_COMMENT`), 답글 → 원댓글 쓴 사람(`COMMUNITY_REPLY`), 둘이 같은 사람이면 답글 한 번만, 본인 제외. 학부모 게시판은 학부모앱(알림 센터에도 기록), 나머지는 교사앱. 익명성 때문에 글 제목·내용·게시판 이름은 싣지 않는다. 라운지는 받는 사람의 자격 기관으로 outbox 를 남기고, 자격을 잃은 사람에게는 보내지 않는다. data `{type: community, postId}` → 앱이 글 상세를 연다
   - 댓글 푸시 끄기 (2026-12-24): V31 `community_member.push_enabled`(기본 켜짐, 계정 단위 — 모든 게시판에 적용). `PUT /community/me/push` {enabled}, `GET /community/me` 의 `pushEnabled`. 끄면 푸시와 학부모 알림 센터 기록이 모두 안 남고, '내 활동'의 새 댓글 수는 그대로. 화면: 앱·웹 '내 활동'의 '댓글·답글 알림' 스위치
+  - 신고 처리 결과 통지 (2026-12-26): 운영사가 신고를 처리하면 아직 열려 있던 신고를 한 사람에게 푸시(`COMMUNITY_REPORT_RESOLVED`, "신고하신 내용의 검토가 끝났습니다", data `{type: community, view: reports}`). 결과는 푸시에 싣지 않고 `GET /community/me/reports` 의 outcome REVIEWING·ACTIONED(HIDE·DELETE)·KEPT(RESTORE·DISMISS)로 본다. 숨김·삭제된 글은 제목·postId 가 null. 글쓴이에게는 알리지 않는다(기존대로 내 글에서 숨김 표시). 푸시 끄기 스위치가 이 알림에도 적용돼 화면 이름을 '커뮤니티 알림'으로 바꿈. 화면: 앱·웹 '내 활동'의 '신고 내역' 탭. DB 변경 없음
   - 금칙어 관리 (2026-12-22): V29 `community_banned_word`(기존 코드 목록을 옮김). 운영사 API `/platform/community/banned-words` GET·POST{word}·DELETE `?word=`. 띄어쓰기·기호를 빼고 소문자로 저장, 2~50자, 이미 올라온 글에는 소급하지 않는다
   - 금칙어 웹 화면: 운영 콘솔 '커뮤니티 신고' 탭의 '금칙어' 보기 (웹 `BannedWords.tsx`). 웹 저장소 CI(typecheck·build)도 추가
-  - 남은 것: 이미지 첨부(익명성·초상권 때문에 보류), 신고 처리 결과 통지
+  - 남은 것: 이미지 첨부(익명성·초상권 때문에 보류)
 - 앱 UI/UX 디자인 적용 (2026-10-13, 앱 f2096fb): 기준 = 프로젝트 문서 `claude/design/app_uiux_design.md`·디자인 캔버스(42화면). 이번엔 P1 핵심 화면 + 공통 테마.
   - 공통: `app/theme.dart` 토큰 교체(Ink #17233A·Ground #F4F2EC·Accent #FFCE3D, 등원 #E3EAFD/#1F47B8·하원 #FCE9DA/#9A400A·버튼 #C2560F·예정·경고 bg/fg 쌍, 모서리 카드 16–22·버튼 16), 서체 IBM Plex Sans KR 번들(`assets/fonts`, OFL → **flutter pub get 다시**). Accent 노랑은 흰 바탕 글자 대비가 안 나와 채움 전용, 기존에 글자·아이콘으로 쓰던 `AppColors.accent` 는 `highlight`(#D9480F)로 바꿈. 기존 의미 이름(primary·success·info 등)은 새 토큰에 연결해 나머지 화면도 색이 따라감. `StatusBadge`·`Pill.tone` bg/fg 쌍, `core/widgets/logo_mark.dart`
   - 로그인(P_Login·T_Login): 학부모 Ground 라이트, 교사 Ink 다크 + Accent 로그인 버튼, 간편 로그인 2열. 비밀번호 찾기는 교사앱만(2026-12-22 추가)

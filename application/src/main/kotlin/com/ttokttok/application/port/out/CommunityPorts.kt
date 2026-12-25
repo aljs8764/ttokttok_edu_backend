@@ -4,6 +4,7 @@ import com.ttokttok.application.port.`in`.CommunityBannedWord
 import com.ttokttok.application.port.`in`.CommunityReportView
 import com.ttokttok.application.port.`in`.LikeResult
 import com.ttokttok.application.port.`in`.MyCommunityComment
+import com.ttokttok.application.port.`in`.MyCommunityReport
 import com.ttokttok.domain.common.UserId
 import java.time.Instant
 import java.util.UUID
@@ -105,9 +106,12 @@ interface CommunityPort {
 
     fun myPosts(user: UserId, offset: Int, limit: Int): List<PostRow>
     fun myComments(user: UserId, offset: Int, limit: Int): List<MyCommunityComment>
+    fun myReports(user: UserId, offset: Int, limit: Int): List<MyCommunityReport>
 
     // COM-008
     fun reports(open: Boolean, offset: Int, limit: Int): List<CommunityReportView>
+    /** 아직 처리되지 않은 신고를 한 사람들 */
+    fun openReporters(targetType: String, targetId: UUID): List<UUID>
     fun resolveReports(targetType: String, targetId: UUID, actor: UserId, resolution: String, now: Instant)
     fun authorOf(targetType: String, targetId: UUID): UUID?
     fun setSanction(user: UUID, until: Instant?, reason: String, actor: UserId, now: Instant)

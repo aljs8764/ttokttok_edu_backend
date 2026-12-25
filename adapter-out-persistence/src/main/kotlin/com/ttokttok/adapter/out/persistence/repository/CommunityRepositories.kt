@@ -113,6 +113,11 @@ interface CommunityLikeJpaRepository : JpaRepository<CommunityLikeEntity, Commun
 }
 
 interface CommunityReportJpaRepository : JpaRepository<CommunityReportEntity, UUID> {
+    fun findByReporterIdOrderByCreatedAtDesc(reporterId: UUID, pageable: Pageable): List<CommunityReportEntity>
+
+    @Query("select r.reporterId from CommunityReportEntity r where r.targetType = :t and r.targetId = :id and r.status = 'OPEN'")
+    fun openReporters(@Param("t") targetType: String, @Param("id") targetId: UUID): List<UUID>
+
     @Query("select r.reason, count(r) from CommunityReportEntity r where r.targetType = :t and r.targetId = :id group by r.reason")
     fun reasonCounts(@Param("t") targetType: String, @Param("id") targetId: UUID): List<Array<Any?>>
 

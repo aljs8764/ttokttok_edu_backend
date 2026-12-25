@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request
@@ -62,6 +63,7 @@ class CoreLoopIntegrationTest {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var json: ObjectMapper
+    @Autowired lateinit var jdbc: JdbcTemplate
     @Autowired lateinit var clock: MutableClock
     @Autowired lateinit var processOutbox: ProcessOutboxUseCase
     @Autowired lateinit var batch: DailyAttendanceBatchUseCase
@@ -280,6 +282,64 @@ class CoreLoopIntegrationTest {
         call(HttpMethod.POST, "/api/v1/community/posts/$postId/comments", teacherToken, null, mapOf("body" to "세 번째 댓글")).expect(201)
         drainOutbox()
         push.sent shouldHaveSize 1
+    }
+
+    @Test
+    fun `커뮤니티 신고를 처리하면 신고한 사람에게만 한 번 알리고, 내 신고에서 결과를 본다`() {
+        val owner = call(HttpMethod.POST, "/api/v1/auth/institutions", null, null,
+            mapOf("institutionName" to "D학원", "ownerName" to "원장D", "email" to "d-$run@ttok.dev", "password" to "Passw0rd!")).expect(201)
+        val ownerToken = owner["accessToken"].asText()
+        val instId = owner["user"]["memberships"][0]["institutionId"].asText()
+        call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
+            mapOf("name" to "교사D", "email" to "td-$run@ttok.dev", "temporaryPassword" to "Temp1234!", "role" to "TEACHER")).expect(201)
+        val teacherToken = call(HttpMethod.POST, "/api/v1/auth/login", null, null,
+            mapOf("loginId" to "td-$run@ttok.dev", "password" to "Temp1234!")).expect(200)["accessToken"].asText()
+        val admin = call(HttpMethod.POST, "/api/v1/auth/institutions", null, null,
+            mapOf("institutionName" to "운영D", "ownerName" to "운영자", "email" to "opd-$run@ttok.dev", "password" to "Passw0rd!")).expect(201)
+        jdbc.update("insert into platform_admin (user_id) values (?)", UUID.fromString(admin["user"]["id"].asText()))
+        val adminToken = admin["accessToken"].asText()
+        listOf(ownerToken to "fcm-d-owner-$run", teacherToken to "fcm-d-teacher-$run").forEach { (token, device) ->
+            call(HttpMethod.PUT, "/api/v1/me/devices", token, null, mapOf("flavor" to "TEACHER", "platform" to "IOS", "token" to device)).expect(204)
+            call(HttpMethod.POST, "/api/v1/community/rules", token, null, null).expect(200)
+        }
+        fun write(title: String) = call(HttpMethod.POST, "/api/v1/community/boards/I-$instId-STAFF/posts", ownerToken, null,
+            mapOf("category" to "FREE", "title" to title, "body" to "본문")).expect(201)["post"]["id"].asText()
+        fun resolve(postId: String, action: String) =
+            call(HttpMethod.POST, "/api/v1/platform/community/POST/$postId/resolve", adminToken, null, mapOf("action" to action)).expect(204)
+        fun myReports() = call(HttpMethod.GET, "/api/v1/community/me/reports", teacherToken, null, null).expect(200)
+
+        val bad = write("숨길 글")
+        val fine = write("괜찮은 글")
+        listOf(bad, fine).forEach {
+            call(HttpMethod.POST, "/api/v1/community/posts/$it/report", teacherToken, null, mapOf("reason" to "ABUSE")).expect(204)
+        }
+        myReports().map { it["outcome"].asText() } shouldBe listOf("REVIEWING", "REVIEWING")
+        call(HttpMethod.GET, "/api/v1/community/me/reports", ownerToken, null, null).expect(200) shouldHaveSizeOf 0
+
+        push.sent.clear()
+        resolve(bad, "HIDE")
+        drainOutbox()
+        push.sent shouldHaveSize 1
+        push.sent[0].tokens shouldBe listOf("fcm-d-teacher-$run")
+        push.sent[0].body shouldBe "신고하신 내용의 검토가 끝났습니다"
+        push.sent[0].data shouldBe mapOf("type" to "community", "view" to "reports")
+
+        // 이미 처리한 신고는 다시 알리지 않는다
+        resolve(bad, "HIDE")
+        drainOutbox()
+        push.sent shouldHaveSize 1
+
+        // 푸시를 끄면 알림은 안 가지만 결과는 볼 수 있다
+        call(HttpMethod.PUT, "/api/v1/community/me/push", teacherToken, null, mapOf("enabled" to false)).expect(200)
+        resolve(fine, "DISMISS")
+        drainOutbox()
+        push.sent shouldHaveSize 1
+
+        val byOutcome = myReports().associateBy { it["outcome"].asText() }
+        byOutcome.keys shouldBe setOf("ACTIONED", "KEPT")
+        byOutcome.getValue("ACTIONED")["postTitle"].isNull shouldBe true
+        byOutcome.getValue("KEPT")["postId"].asText() shouldBe fine
+        byOutcome.getValue("KEPT")["postTitle"].asText() shouldBe "괜찮은 글"
     }
 
     // ── helpers ──
