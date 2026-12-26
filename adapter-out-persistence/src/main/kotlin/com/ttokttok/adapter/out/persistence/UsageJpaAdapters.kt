@@ -179,4 +179,8 @@ class UserLocaleJpaAdapter(private val users: UserJpaRepository) : UserLocalePor
     override fun set(user: UserId, locale: UiLocale) {
         users.setLocale(user.value, locale.code, Instant.now())
     }
+
+    override fun englishUsers(users: Collection<UserId>): Set<UserId> =
+        if (users.isEmpty()) emptySet()
+        else this.users.findIdsByLocale(users.map { it.value }, UiLocale.EN.code).map { UserId(it) }.toSet()
 }

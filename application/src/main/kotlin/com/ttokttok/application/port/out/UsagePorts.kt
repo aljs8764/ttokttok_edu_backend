@@ -33,4 +33,6 @@ interface UsagePort {
 interface UserLocalePort {
     fun get(user: UserId): UiLocale
     fun set(user: UserId, locale: UiLocale)
+    /** 이 중 계정 언어가 영어인 사람 (푸시 문구 언어) */
+    fun englishUsers(users: Collection<UserId>): Set<UserId>
 }
