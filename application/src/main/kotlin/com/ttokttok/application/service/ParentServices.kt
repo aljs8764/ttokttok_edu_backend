@@ -21,6 +21,7 @@ import com.ttokttok.application.port.out.PushMessage
 import com.ttokttok.application.port.out.SendAlimtalkPort
 import com.ttokttok.application.port.out.SendPushPort
 import com.ttokttok.application.port.out.StudentPort
+import com.ttokttok.application.port.out.UserLocalePort
 import com.ttokttok.domain.attendance.AttendanceChanged
 import com.ttokttok.domain.common.DomainEvent
 import com.ttokttok.domain.messaging.GuardianMessageRequested
@@ -108,6 +109,7 @@ class ProcessOutboxService(
     private val channelSettings: NotificationSettingPort,
     private val noticeRecipients: com.ttokttok.application.port.out.NoticeRecipientPort,
     private val inbox: ParentNotificationPort,
+    private val locales: UserLocalePort,
     private val clock: ClockPort,
 ) : ProcessOutboxUseCase {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -147,24 +149,15 @@ class ProcessOutboxService(
             "type" to "attendance", "studentId" to e.studentId.value.toString(),
             "status" to e.toStatus.name, "occurredAt" to e.occurredAt.toString(),
         )
-        if (firstTry) inbox.add(e.institutionId, parentIds, e.pushTitle(), e.pushBody(), data, e.occurredAt)
-        val tokens = devices.findByUsers(parentIds, AppFlavor.PARENT).map { it.token }.distinct()
+        if (firstTry) addToInbox(e.institutionId, TEMPLATE, parentIds, e.pushTitle(), e.pushBody(), data, e.occurredAt)
+        val tokens = devices.findByUsers(parentIds, AppFlavor.PARENT)
         if (tokens.isEmpty()) {
             logs.record(e.institutionId, NotificationChannel.PUSH, TEMPLATE, 0, NotificationStatus.SKIPPED, "등록된 학부모 기기 없음", clock.now())
             return
         }
-        val result = push.send(
-            PushMessage(tokens = tokens, title = e.pushTitle(), body = e.pushBody(), data = data),
-        )
-        if (result.invalidTokens.isNotEmpty()) devices.deleteTokens(result.invalidTokens)
-        val status = when {
-            result.successCount == tokens.size -> NotificationStatus.SENT
-            result.successCount > 0 -> NotificationStatus.PARTIAL
-            else -> NotificationStatus.FAILED
-        }
-        logs.record(e.institutionId, NotificationChannel.PUSH, TEMPLATE, tokens.size, status, null, clock.now())
-        // 유효 토큰이 있었는데 전부 실패 → 재시도 대상
-        if (status == NotificationStatus.FAILED && result.invalidTokens.size < tokens.size) error("푸시 발송 실패")
+        val r = deliver(TEMPLATE, e.pushTitle(), e.pushBody(), data, tokens)
+        logs.record(e.institutionId, NotificationChannel.PUSH, TEMPLATE, r.total, r.status, null, clock.now())
+        if (r.shouldRetry) error("푸시 발송 실패")
     }
 
     /** 알림장·공지 (NTC-001·006·009). FCM 멀티캐스트는 500개 토큰 단위 */
@@ -172,38 +165,23 @@ class ProcessOutboxService(
         val template = if (e.isResend) "NOTICE_RESEND" else "NOTICE_PUBLISHED"
         if (skippedByInstitution(e.institutionId, NotificationCategory.NOTICE, NotificationChannel.PUSH, template)) return
         val data = mapOf("type" to "notice", "noticeId" to e.noticeId.value.toString(), "kind" to e.kind.name)
-        if (firstTry) inbox.add(e.institutionId, e.recipientUserIds, e.pushTitle(), e.pushBody(), data, e.occurredAt)
+        if (firstTry) addToInbox(e.institutionId, template, e.recipientUserIds, e.pushTitle(), e.pushBody(), data, e.occurredAt)
         val tokens = devices.findByUsers(e.recipientUserIds, AppFlavor.PARENT)
         if (tokens.isEmpty()) {
             logs.record(e.institutionId, NotificationChannel.PUSH, template, 0, NotificationStatus.SKIPPED, "등록된 학부모 기기 없음", clock.now())
             return
         }
-        var success = 0
-        val invalid = mutableListOf<String>()
-        tokens.map { it.token }.distinct().chunked(500).forEach { batch ->
-            val r = push.send(
-                PushMessage(tokens = batch, title = e.pushTitle(), body = e.pushBody(), data = data),
-            )
-            success += r.successCount
-            invalid += r.invalidTokens
-        }
-        if (invalid.isNotEmpty()) devices.deleteTokens(invalid)
-        val delivered = tokens.filter { it.token !in invalid }.map { it.userId }.distinct()
-        if (success > 0) noticeRecipients.markDelivered(e.noticeId, delivered, clock.now())
-        val total = tokens.map { it.token }.distinct().size
-        val status = when {
-            success == total -> NotificationStatus.SENT
-            success > 0 -> NotificationStatus.PARTIAL
-            else -> NotificationStatus.FAILED
-        }
-        logs.record(e.institutionId, NotificationChannel.PUSH, template, total, status, null, clock.now())
-        if (status == NotificationStatus.FAILED && invalid.size < total) error("알림장 푸시 발송 실패")
+        val r = deliver(template, e.pushTitle(), e.pushBody(), data, tokens)
+        val delivered = tokens.filter { it.token !in r.invalid }.map { it.userId }.distinct()
+        if (r.success > 0) noticeRecipients.markDelivered(e.noticeId, delivered, clock.now())
+        logs.record(e.institutionId, NotificationChannel.PUSH, template, r.total, r.status, null, clock.now())
+        if (r.shouldRetry) error("알림장 푸시 발송 실패")
     }
 
     /** 범용 학부모 푸시 (행사 RSVP 요청·독촉·취소 등) */
     private fun sendParentPush(e: ParentPushRequested, firstTry: Boolean) {
         NotificationCategory.ofTemplate(e.template)?.let { if (skippedByInstitution(e.institutionId, it, NotificationChannel.PUSH, e.template)) return }
-        if (firstTry) inbox.add(e.institutionId, e.recipientUserIds, e.title, e.body, e.data, e.occurredAt)
+        if (firstTry) addToInbox(e.institutionId, e.template, e.recipientUserIds, e.title, e.body, e.data, e.occurredAt)
         sendPush(AppFlavor.PARENT, "학부모", e.institutionId, e.template, e.title, e.body, e.data, e.recipientUserIds)
     }
 
@@ -222,26 +200,58 @@ class ProcessOutboxService(
         flavor: AppFlavor, who: String, institutionId: InstitutionId, template: String,
         title: String, body: String, data: Map<String, String>, userIds: List<UserId>,
     ) {
-        val tokens = devices.findByUsers(userIds, flavor).map { it.token }.distinct()
+        val tokens = devices.findByUsers(userIds, flavor)
         if (tokens.isEmpty()) {
             logs.record(institutionId, NotificationChannel.PUSH, template, 0, NotificationStatus.SKIPPED, "등록된 $who 기기 없음", clock.now())
             return
         }
-        var success = 0
-        val invalid = mutableListOf<String>()
-        tokens.chunked(500).forEach { batch ->
-            val r = push.send(PushMessage(batch, title, body, data))
-            success += r.successCount
-            invalid += r.invalidTokens
-        }
-        if (invalid.isNotEmpty()) devices.deleteTokens(invalid)
+        val r = deliver(template, title, body, data, tokens)
+        logs.record(institutionId, NotificationChannel.PUSH, template, r.total, r.status, null, clock.now())
+        if (r.shouldRetry) error("푸시 발송 실패: $template")
+    }
+
+    private class Delivery(val total: Int, val success: Int, val invalid: Set<String>) {
         val status = when {
-            success == tokens.size -> NotificationStatus.SENT
+            success == total -> NotificationStatus.SENT
             success > 0 -> NotificationStatus.PARTIAL
             else -> NotificationStatus.FAILED
         }
-        logs.record(institutionId, NotificationChannel.PUSH, template, tokens.size, status, null, clock.now())
-        if (status == NotificationStatus.FAILED && invalid.size < tokens.size) error("푸시 발송 실패: $template")
+
+        /** 유효 토큰이 있었는데 전부 실패 → 재시도 대상 */
+        val shouldRetry get() = status == NotificationStatus.FAILED && invalid.size < total
+    }
+
+    /** 받는 사람의 계정 언어별로 나눠 보내고(SET-007), 못 쓰는 토큰은 지운다. FCM 멀티캐스트는 500개 토큰 단위 */
+    private fun deliver(template: String, title: String, body: String, data: Map<String, String>, devicesTo: List<DeviceToken>): Delivery {
+        val targets = devicesTo.distinctBy { it.token }
+        var success = 0
+        val invalid = mutableSetOf<String>()
+        byLanguage(template, title, body, targets.map { it.userId }).forEach { (users, text) ->
+            targets.filter { it.userId in users }.map { it.token }.chunked(500).forEach { batch ->
+                val r = push.send(PushMessage(tokens = batch, title = text.title, body = text.body, data = data))
+                success += r.successCount
+                invalid += r.invalidTokens
+            }
+        }
+        if (invalid.isNotEmpty()) devices.deleteTokens(invalid)
+        return Delivery(targets.size, success, invalid)
+    }
+
+    /** 알림 센터에도 푸시와 같은 언어로 남긴다 */
+    private fun addToInbox(
+        institutionId: InstitutionId, template: String, users: Collection<UserId>,
+        title: String, body: String, data: Map<String, String>, occurredAt: Instant,
+    ) = byLanguage(template, title, body, users).forEach { (group, text) ->
+        inbox.add(institutionId, group, text.title, text.body, data, occurredAt)
+    }
+
+    private fun byLanguage(template: String, title: String, body: String, users: Collection<UserId>): List<Pair<Set<UserId>, PushTextEn.Text>> {
+        val all = users.toSet()
+        val english = locales.englishUsers(all)
+        return listOf(
+            (all - english) to PushTextEn.Text(title, body),
+            english to PushTextEn.translate(template, title, body),
+        ).filter { it.first.isNotEmpty() }
     }
 
     /** 알림톡(대행사가 실패 시 SMS 대체발송) — STU-003/004/005 */

@@ -190,6 +190,19 @@ class CoreLoopIntegrationTest {
         // ── 데일리 현황 ──
         val daily = call(HttpMethod.GET, "/api/v1/attendance/daily?classId=$classId&date=$monday", teacherToken, instId, null).expect(200)
         daily[0]["status"].asText() shouldBe "OUT"
+
+        // ── SET-007: 학부모 계정 언어가 영어면 푸시와 알림 센터가 영어로, 제목(이름)은 그대로 ──
+        call(HttpMethod.PUT, "/api/v1/me/locale", parentToken, null, mapOf("locale" to "en")).expect(200)
+        push.sent.clear()
+        clock.set(monday.plusDays(2), 15, 0)
+        batch.generateScheduled(monday.plusDays(2))
+        call(HttpMethod.POST, "/api/v1/attendance/check-in", teacherToken, instId,
+            mapOf("studentId" to studentId, "classroomId" to classId)).expect(200)
+        drainOutbox()
+        val english = push.sent.single { it.tokens == listOf("fcm-$run") }
+        english.title shouldBe "[똑똑수학학원] 박하늘"
+        english.body shouldBe "박하늘 has checked in"
+        call(HttpMethod.GET, "/api/v1/me/notifications", parentToken, null, null).expect(200)[0]["body"].asText() shouldBe "박하늘 has checked in"
     }
 
     @Test
@@ -282,6 +295,28 @@ class CoreLoopIntegrationTest {
         call(HttpMethod.POST, "/api/v1/community/posts/$postId/comments", teacherToken, null, mapOf("body" to "세 번째 댓글")).expect(201)
         drainOutbox()
         push.sent shouldHaveSize 1
+    }
+
+    @Test
+    fun `교직원 공지 - 받는 사람마다 계정 언어로 나눠 보낸다`() {
+        val owner = call(HttpMethod.POST, "/api/v1/auth/institutions", null, null,
+            mapOf("institutionName" to "E학원", "ownerName" to "원장E", "email" to "e-$run@ttok.dev", "password" to "Passw0rd!")).expect(201)
+        val ownerToken = owner["accessToken"].asText()
+        val instId = owner["user"]["memberships"][0]["institutionId"].asText()
+        listOf("ko", "en").forEach { lang ->
+            call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
+                mapOf("name" to "교사$lang", "email" to "te-$lang-$run@ttok.dev", "temporaryPassword" to "Temp1234!", "role" to "TEACHER")).expect(201)
+            val token = call(HttpMethod.POST, "/api/v1/auth/login", null, null,
+                mapOf("loginId" to "te-$lang-$run@ttok.dev", "password" to "Temp1234!")).expect(200)["accessToken"].asText()
+            call(HttpMethod.PUT, "/api/v1/me/locale", token, null, mapOf("locale" to lang)).expect(200)
+            call(HttpMethod.PUT, "/api/v1/me/devices", token, null, mapOf("flavor" to "TEACHER", "platform" to "IOS", "token" to "fcm-e-$lang-$run")).expect(204)
+        }
+        call(HttpMethod.POST, "/api/v1/staff-memos", ownerToken, instId, mapOf("title" to "소방 점검")).expect(201)
+        drainOutbox()
+        push.sent.associate { it.tokens to (it.title to it.body) } shouldBe mapOf(
+            listOf("fcm-e-ko-$run") to ("교직원 공지: 소방 점검" to "앱에서 확인해 주세요"),
+            listOf("fcm-e-en-$run") to ("Staff memo: 소방 점검" to "Open the app to read it"),
+        )
     }
 
     @Test

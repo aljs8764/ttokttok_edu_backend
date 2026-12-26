@@ -172,7 +172,7 @@
   - 백엔드: `RequestLanguage`(Accept-Language 첫 언어가 en 이면 영어, 헤더 없으면 한국어 — JVM 로캘 무관), `ErrorMessagesEn`(한국어 문장 그대로 → 숫자·이름이 낀 문장 정규식 → 코드별 → 상태별 순으로 영어). `ErrorHandler`·`AuthRateLimitFilter` 가 요청 언어로 응답, 검증 오류 details 도 영어. code 는 언어와 무관. 새 오류 문장을 추가하면 `ErrorMessagesEn.EXACT`/`PATTERNS` 에 영어도 넣을 것(없으면 코드·상태별 일반 문장)
   - 웹: `t('원문', {0: 값})` 자리표시, 컴포넌트 밖 헬퍼용 `translate()`, 화면 문구 사전 `src/lib/i18n-en.ts`(약 1,270개, dayjs 형식 문자열 포함). 클라이언트 화면 전부를 코드모드로 `t()` 감쌈(컴포넌트마다 `const t = useT()`, 이미 `t` 변수가 있는 파일은 `tr`). 언어는 `ttok_locale` 쿠키에도 저장 → BFF(proxy·proxy-public·로그인·OTP·초대 수락)가 `Accept-Language` 전달. `errorMessage()` 는 BFF 한국어 문장도 사전 변환. 남은 것: 서버 컴포넌트 metadata(브라우저 탭 제목), 시작하기(onboarding, 사용자 미커밋 변경이 있어 제외), 사용자가 고르는 데이터 값(관계 '어머니' 등 — 표시만 번역, 저장 값은 한국어)
   - 앱: 어디서나 쓰는 `tr('원문', [값])`·`dateLocale()`·`currentLocale`(core/i18n/i18n.dart), 사전 `core/i18n/i18n_en.dart`(약 430개). 화면 문구를 코드모드로 `tr()` 감싸고 그 자리의 `const` 를 뗌(빌드 때 남은 const 오류가 있으면 해당 `const` 제거). 언어를 바꾸면 `MaterialApp.router` builder 의 `KeyedSubtree(ValueKey(locale))` 로 전체 다시 그림. 날짜 `DateFormat(tr('M월 d일 (E)'), dateLocale())`, bootstrap 에 `initializeDateFormatting('en_US')` 추가. Dio(ApiClient 의 dio·_raw, StudentApi)가 `Accept-Language` 전송. 제외: 교사 attachment_field·content_repository·event_detail_screen(사용자 미커밋 변경)
-  - 공통 남은 것: 서버가 만들어 저장·발송하는 한국어(푸시 본문, 엑셀 시트·헤더, 사용량 경고 문장, 엑셀 업로드 행 오류, 안드로이드 알림 채널 이름)
+  - 공통 남은 것: 서버가 만들어 저장·발송하는 한국어(엑셀 시트·헤더, 사용량 경고 문장, 엑셀 업로드 행 오류, 알림톡). 푸시·알림 센터와 안드로이드 채널 이름은 2026-12-27 완료(아래 '푸시 영어화')
 - P3-⑥ 역할별 대시보드 DASH-008~023 (2026-10-12 기능명세서 v1.1 추가분; 백엔드 4212111, 웹 6e5dc07, 앱 6e69e53): V25.
   - 백엔드(`RoleDashboard*`): 원장·실장 `GET /dashboard/owner/{kpi,classes,inbox,billing,churn-risks,staff}`, `GET /me/dashboard/institutions`(기관 헤더 없음, 원장·실장 소속 기관 비교). 반 현황 배지 NO_TEACHER·FULL·MISSING·LOW_READ(반 평균 −10%p, 반 2개 이상일 때). 이탈 위험은 `OwnerDashboardService.score` 규칙 점수(결석률 +20%p·결석 3회↑ +40, 30일 알림장 3건↑ 중 70%↑ 미열람 +25, 60일 상담일지 퇴원·그만·옮기·이사·중단·휴원 언급 +30, 연체 +20, 90일 휴원 복귀 +15; 40점↑만 — 기본값, 기관별 조정은 아래). 지난달 재원생은 '현재 − 이번 달 신규 + 이번 달 퇴원' 근사.
   - 교사 `GET /dashboard/teacher?teacherId=` — 본인이 담당한 반 기준(원장·실장도 자기 담당 반만), 다른 교직원 것은 원장·실장만(웹 '교사 화면 보기', 읽기 전용). 미등원 = 시작+기관 지각 기준 경과 SCHEDULED(결석 신청 제외), 하원 미처리 = 종료 30분 경과 IN, 보호자 번호(대표 우선) 복호화 포함. 주의 원생은 오늘 출결 대상 중 건강(알레르기·지병)·생일·당일 사전 신청·최근 7일 상담일지 — text/sub 는 입력 데이터 그대로라 라벨은 화면이 kind 로 붙임.
@@ -231,6 +231,10 @@
   - 주의: 학부모 계정은 이메일이 없어 비밀번호 찾기를 쓸 수 없다(SMS 인증 필요, Open Issue 1). V28 적용 전에 보낸 알림은 알림 센터에 없다
 - CI 정비 (2026-12-22): 백엔드 통합 테스트 기준일이 2026-10-05 고정이라 refresh 만료(14일)가 지난 10-19 이후 항상 실패하던 것을 '지난 월요일' 계산으로 수정. 앱 저장소에 CI(`flutter analyze`·`flutter test`) 추가하고 그때 드러난 기존 컴파일 오류 3곳(ClassAttendanceController.build async 누락, 출퇴근 화면 null 검사, 네이버 로그인 import) 수정. Android·iOS 빌드와 실기기는 미확인
 - 영속 계층 점검 (2026-12-22): main `faba902` CI(`./gradlew build`, PostgreSQL 통합 테스트로 app-api 기동)가 통과해 엔티티 스키마 검증·JPQL 파싱은 확인됨. 네이티브 쿼리의 테이블·컬럼·파라미터 이름은 V1~V27 과 스크립트로 정적 대조해 불일치 없음(통합 테스트가 부르지 않는 쿼리의 실행 결과는 미확인)
+- 푸시 영어화 SET-007 (2026-12-27, 실기기 미확인)
+  - 백엔드: `ProcessOutboxService` 가 보내기 직전에 받는 사람을 계정 언어(`app_user.locale`)로 나눠 한국어·영어로 따로 보내고, 학부모 알림 센터에도 같은 언어로 남긴다. 영어 문장은 `PushTextEn`(템플릿별 규칙) — 서버가 만든 문장만 바꾸고 이름·알림장 제목·메시지 본문은 그대로. **푸시 문장을 바꾸거나 새 템플릿을 만들면 `PushTextEn` 과 `PushTextEnTest` 에도 넣을 것**(규칙이 없으면 한국어로 나감). 발송 코드 3벌을 `deliver` 하나로 합침. DB 변경 없음
+  - 앱: 로그인·앱 시작 때 `LocaleController.syncAccount` — 기기에서 고른 언어가 있으면 계정에 저장, 없으면 계정 언어를 따름(웹 `useAccountLocaleSync` 와 같은 규칙). 교사앱 홈 계정 메뉴에 언어 전환 추가(전에는 바꿀 곳이 없었음). 안드로이드 알림 채널 이름도 화면 언어를 따름
+  - 주의: 언어는 계정에 하나라 기기마다 다르게 골랐으면 마지막에 켠 쪽을 따른다. 이미 쌓인 알림 센터 기록은 바뀌지 않는다. 알림톡은 심사받은 템플릿이라 한국어 그대로
 
 ## 남은 일
 - 사용자 PC 에서: 관리자 웹 `npm install`·`npm run build`, 앱 `flutter pub get`(pubspec.lock 커밋)·세 flavor 실행 확인, 백엔드 빌드·V8 마이그레이션 적용 확인

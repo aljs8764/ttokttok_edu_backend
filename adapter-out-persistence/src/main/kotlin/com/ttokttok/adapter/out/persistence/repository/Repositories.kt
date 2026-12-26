@@ -75,6 +75,9 @@ interface UserJpaRepository : JpaRepository<UserEntity, UUID> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update UserEntity u set u.locale = :l, u.updatedAt = :now where u.id = :id")
     fun setLocale(@Param("id") id: UUID, @Param("l") locale: String, @Param("now") now: Instant): Int
+
+    @Query("select u.id from UserEntity u where u.id in :ids and u.locale = :l")
+    fun findIdsByLocale(@Param("ids") ids: Collection<UUID>, @Param("l") locale: String): List<UUID>
 }
 
 interface MembershipJpaRepository : JpaRepository<MembershipEntity, UUID> {
