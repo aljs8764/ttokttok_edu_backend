@@ -4,6 +4,7 @@ import com.ttokttok.application.port.`in`.PlatformUsageQuery
 import com.ttokttok.application.port.`in`.UiLocale
 import com.ttokttok.application.port.`in`.UserLocaleUseCase
 import com.ttokttok.domain.common.InvalidInputException
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -29,10 +30,12 @@ class PlatformUsageController(private val usage: PlatformUsageQuery) {
         usage.hourly(jwt.userId(), institutionId, days)
 
     @GetMapping("/api/v1/platform/usage-alerts")
-    fun alerts(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "true") openOnly: Boolean) = usage.alerts(jwt.userId(), openOnly)
+    fun alerts(@AuthenticationPrincipal jwt: Jwt, @RequestParam(defaultValue = "true") openOnly: Boolean, request: HttpServletRequest) =
+        usage.alerts(jwt.userId(), openOnly, RequestLanguage.of(request))
 
     @PostMapping("/api/v1/platform/usage-alerts/{id}/ack")
-    fun ack(@AuthenticationPrincipal jwt: Jwt, @PathVariable id: UUID) = usage.acknowledge(jwt.userId(), id)
+    fun ack(@AuthenticationPrincipal jwt: Jwt, @PathVariable id: UUID, request: HttpServletRequest) =
+        usage.acknowledge(jwt.userId(), id, RequestLanguage.of(request))
 }
 
 // ───────── SET-007 표시 언어 (기관 헤더 없이) ─────────

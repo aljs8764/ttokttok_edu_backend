@@ -1,5 +1,6 @@
 package com.ttokttok.adapter.`in`.web.api
 
+import com.ttokttok.application.port.`in`.UiLocale
 import jakarta.servlet.http.HttpServletRequest
 import java.util.Locale
 
@@ -9,6 +10,8 @@ import java.util.Locale
  * 서버 기본 로캘(JVM)에 기대지 않으려고 Spring LocaleResolver 대신 헤더를 직접 읽는다.
  */
 object RequestLanguage {
+    fun of(request: HttpServletRequest?): UiLocale = if (isEnglish(request)) UiLocale.EN else UiLocale.KO
+
     fun isEnglish(request: HttpServletRequest?): Boolean {
         val header = request?.getHeader("Accept-Language")?.takeIf { it.isNotBlank() } ?: return false
         val first = runCatching { Locale.LanguageRange.parse(header).firstOrNull() }.getOrNull() ?: return false

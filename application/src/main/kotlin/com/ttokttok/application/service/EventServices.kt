@@ -11,6 +11,7 @@ import com.ttokttok.application.port.`in`.ParentEventUseCase
 import com.ttokttok.application.port.`in`.RemindEventUseCase
 import com.ttokttok.application.port.`in`.RsvpRow
 import com.ttokttok.application.port.`in`.Tally
+import com.ttokttok.application.port.`in`.UiLocale
 import com.ttokttok.application.port.out.AuditEntry
 import com.ttokttok.application.port.out.AuditLogPort
 import com.ttokttok.application.port.out.ClassroomPort
@@ -224,24 +225,24 @@ class EventQueryService(
 
     /** 명단 엑셀: 학생명·반·응답·사유·응답시각 (스펙 7-6) */
     @Transactional
-    override fun exportResponses(actor: UserId, institutionId: InstitutionId, id: SchoolEventId): ExportedFile {
+    override fun exportResponses(actor: UserId, institutionId: InstitutionId, id: SchoolEventId, lang: UiLocale): ExportedFile {
         val s = summary(actor, institutionId, id)
         val bytes = sheets.write(
-            "참석 명단",
-            listOf("학생명", "반", "응답", "사유", "응답 시각", "응답자"),
+            lang.text("참석 명단"),
+            listOf("학생명", "반", "응답", "사유", "응답 시각", "응답자").map(lang::text),
             s.rows.map { r ->
                 listOf(
                     r.studentName, r.classroomNames.joinToString(", "),
-                    when (r.answer) { RsvpAnswer.ATTEND -> "참석"; RsvpAnswer.ABSENT -> "불참"; null -> "미응답" },
+                    lang.text(when (r.answer) { RsvpAnswer.ATTEND -> "참석"; RsvpAnswer.ABSENT -> "불참"; null -> "미응답" }),
                     r.reason.orEmpty(), r.respondedAt?.let(fmt::format).orEmpty(), r.respondedByName.orEmpty(),
                 )
             },
-            listOf("${s.event.title} · 참석 ${s.tally.attend} / 불참 ${s.tally.absent} / 미응답 ${s.tally.pending}"),
+            listOf("${s.event.title} · ${lang.text("참석")} ${s.tally.attend} / ${lang.text("불참")} ${s.tally.absent} / ${lang.text("미응답")} ${s.tally.pending}"),
         )
         audit.record(
             AuditEntry(institutionId, actor, "EVENT_RSVP_EXPORT", "event", id.value.toString(), mapOf("rows" to s.rows.size), clock.now()),
         )
-        return ExportedFile("${s.event.title.replace(Regex("""[\\/:*?"<>|\s]+"""), "_")}_참석명단.xlsx", bytes)
+        return ExportedFile("${s.event.title.replace(Regex("""[\\/:*?"<>|\s]+"""), "_")}_${if (lang == UiLocale.EN) "RSVP" else "참석명단"}.xlsx", bytes)
     }
 
     private fun readable(actor: UserId, institutionId: InstitutionId, id: SchoolEventId): SchoolEvent {

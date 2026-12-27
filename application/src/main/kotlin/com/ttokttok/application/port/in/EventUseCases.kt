@@ -45,7 +45,7 @@ interface ManageEventUseCase {
 interface EventQuery {
     fun list(actor: UserId, institutionId: InstitutionId, upcomingOnly: Boolean, page: Int, size: Int): PageResult<EventView>
     fun summary(actor: UserId, institutionId: InstitutionId, id: SchoolEventId): EventSummary
-    fun exportResponses(actor: UserId, institutionId: InstitutionId, id: SchoolEventId): ExportedFile
+    fun exportResponses(actor: UserId, institutionId: InstitutionId, id: SchoolEventId, lang: UiLocale = UiLocale.KO): ExportedFile
 }
 
 /** EVT-004 미응답자 독촉 — 수동(30분 쿨타임) / 자동(5분 스케줄러, 마감 N시간 전 1회) */

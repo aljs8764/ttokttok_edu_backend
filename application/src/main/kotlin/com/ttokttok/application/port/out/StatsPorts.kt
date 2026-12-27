@@ -49,5 +49,7 @@ data class StatsReport(
     val classrooms: List<ClassroomStat>?,
     val enrollmentStatus: EnrollmentStatusReport?,
     val enrollmentTrend: EnrollmentTrendReport?,
+    /** 한국어 라벨 → 리포트 언어 (SET-007) */
+    val label: (String) -> String = { it },
 )
 

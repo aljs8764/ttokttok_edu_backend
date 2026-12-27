@@ -10,6 +10,7 @@ import com.ttokttok.application.port.`in`.Tally
 import com.ttokttok.domain.common.StudentId
 import com.ttokttok.domain.event.RsvpAnswer
 import com.ttokttok.domain.event.SchoolEventId
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
@@ -120,8 +121,10 @@ class EventController(
 
     /** 명단 엑셀: 학생명·반·응답·사유·응답시각 */
     @GetMapping("/{id}/responses.xlsx")
-    fun export(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID, @PathVariable id: UUID) =
-        query.exportResponses(jwt.userId(), inst(institutionId), SchoolEventId(id)).let { xlsx(it.bytes, it.filename) }
+    fun export(
+        @AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID,
+        @PathVariable id: UUID, request: HttpServletRequest,
+    ) = query.exportResponses(jwt.userId(), inst(institutionId), SchoolEventId(id), RequestLanguage.of(request)).let { xlsx(it.bytes, it.filename) }
 
     /** EVT-004 수동 독촉 (30분 쿨타임). 응답: 푸시 대상 보호자 수 */
     @PostMapping("/{id}/remind")

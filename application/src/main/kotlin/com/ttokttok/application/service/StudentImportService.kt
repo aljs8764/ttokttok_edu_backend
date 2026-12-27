@@ -1,6 +1,7 @@
 package com.ttokttok.application.service
 
 import com.ttokttok.application.port.`in`.StudentImportUseCase
+import com.ttokttok.application.port.`in`.UiLocale
 import com.ttokttok.application.port.out.ClassroomPort
 import com.ttokttok.application.port.out.ClockPort
 import com.ttokttok.application.port.out.EnrollmentPort
@@ -46,25 +47,26 @@ class StudentImportService(
     private val clock: ClockPort,
 ) : StudentImportUseCase {
 
-    override fun template(actor: UserId, institutionId: InstitutionId): ByteArray {
+    override fun template(actor: UserId, institutionId: InstitutionId, lang: UiLocale): ByteArray {
         guard.requireManager(actor, institutionId)
         val classNames = classrooms.findByInstitution(institutionId).map { it.name }.sorted()
         return sheets.write(
-            sheetName = "원생등록",
-            headers = HEADERS,
-            rows = listOf(listOf("홍길동", "2017-03-02", classNames.firstOrNull() ?: "초등 3반", "010-1234-5678", "모", "초3", "")),
+            sheetName = lang.text("원생등록"),
+            headers = HEADERS.map(lang::text),
+            rows = listOf(listOf(lang.text("홍길동"), "2017-03-02", classNames.firstOrNull() ?: lang.text("초등 3반"), "010-1234-5678", lang.text("모"), lang.text("초3"), "")),
             notes = listOf(
-                "* 표시는 필수입니다. 예시 행은 지우고 입력하세요. (최대 $MAX_ROWS 행)",
-                "생년월일 형식: YYYY-MM-DD",
-                "반명은 등록된 반 이름과 정확히 같아야 합니다: " + classNames.joinToString(", ").ifEmpty { "(아직 등록된 반이 없습니다)" },
+                lang.text("* 표시는 필수입니다. 예시 행은 지우고 입력하세요. (최대 $MAX_ROWS 행)"),
+                lang.text("생년월일 형식: YYYY-MM-DD"),
+                lang.text("반명은 등록된 반 이름과 정확히 같아야 합니다") + ": " + classNames.joinToString(", ").ifEmpty { lang.text("(아직 등록된 반이 없습니다)") },
             ),
         )
     }
 
     @Transactional
-    override fun validate(actor: UserId, institutionId: InstitutionId, file: ByteArray): StudentImportUseCase.ImportResult {
+    override fun validate(actor: UserId, institutionId: InstitutionId, file: ByteArray, lang: UiLocale): StudentImportUseCase.ImportResult {
         guard.requireManager(actor, institutionId)
         val rows = sheets.read(file, MAX_ROWS).filterNot { r -> r.cells.values.all { it.isBlank() } }
+            .map { r -> r.copy(cells = r.cells.mapKeys { (h, _) -> KO_HEADER[h] ?: h }) }
         if (rows.isEmpty()) throw InvalidInputException("EMPTY_FILE", "입력된 행이 없습니다")
 
         val classByName = classrooms.findByInstitution(institutionId).associateBy { it.name.trim() }
@@ -113,23 +115,23 @@ class StudentImportService(
         }
 
         val job = jobs.save(ImportJob(Uuid7.next(), institutionId, actor, ImportJobStatus.VALIDATED, candidates, errors, rows.size, clock.now()))
-        return job.toResult()
+        return job.toResult(lang)
     }
 
     @Transactional(readOnly = true)
-    override fun result(actor: UserId, institutionId: InstitutionId, jobId: UUID): StudentImportUseCase.ImportResult {
+    override fun result(actor: UserId, institutionId: InstitutionId, jobId: UUID, lang: UiLocale): StudentImportUseCase.ImportResult {
         guard.requireManager(actor, institutionId)
-        return load(institutionId, jobId).toResult()
+        return load(institutionId, jobId).toResult(lang)
     }
 
     /** 오류 행만 엑셀로 내려받아 고친 뒤 다시 업로드 */
     @Transactional(readOnly = true)
-    override fun errorReport(actor: UserId, institutionId: InstitutionId, jobId: UUID): ByteArray {
+    override fun errorReport(actor: UserId, institutionId: InstitutionId, jobId: UUID, lang: UiLocale): ByteArray {
         guard.requireManager(actor, institutionId)
         val job = load(institutionId, jobId)
         return sheets.write(
-            "오류행", listOf("행 번호", "항목", "오류 내용"),
-            job.errors.map { listOf(it.rowNumber.toString(), it.column, it.message) },
+            lang.text("오류행"), listOf("행 번호", "항목", "오류 내용").map(lang::text),
+            job.errors.map { listOf(it.rowNumber.toString(), lang.text(it.column), lang.text(it.message)) },
         )
     }
 
@@ -159,7 +161,10 @@ class StudentImportService(
 
     private fun load(institutionId: InstitutionId, jobId: UUID) = jobs.find(jobId, institutionId) ?: throw NotFoundException("업로드 작업")
 
-    private fun ImportJob.toResult() = StudentImportUseCase.ImportResult(id, totalRows, candidates.size, errors, status == ImportJobStatus.COMMITTED)
+    private fun ImportJob.toResult(lang: UiLocale) = StudentImportUseCase.ImportResult(
+        id, totalRows, candidates.size, errors.map { it.copy(column = lang.text(it.column), message = lang.text(it.message)) },
+        status == ImportJobStatus.COMMITTED,
+    )
 
     private fun SpreadsheetRow.get(header: String) = cells[header]?.trim().orEmpty()
 
@@ -176,5 +181,7 @@ class StudentImportService(
         const val H_GRADE = "학년"
         const val H_MEMO = "메모"
         val HEADERS = listOf(H_NAME, H_BIRTH, H_CLASS, H_PHONE, H_RELATION, H_GRADE, H_MEMO)
+        /** 영어 템플릿의 열 이름 → 한국어 열 이름 */
+        private val KO_HEADER = HEADERS.associateBy { UiLocale.EN.text(it) }
     }
 }
