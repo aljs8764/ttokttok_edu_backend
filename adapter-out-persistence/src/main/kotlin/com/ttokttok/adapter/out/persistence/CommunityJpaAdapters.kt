@@ -245,13 +245,8 @@ class CommunityJpaAdapter(
             params("id" to Uuid7.next(), "t" to targetType, "target" to targetId, "u" to reporter.value, "reason" to reason, "memo" to typed(memo), "now" to now),
         )
         if (inserted == 0) return null
-        return if (targetType == "POST") {
-            posts.incrementReportCount(targetId)
-            posts.findByIdOrNull(targetId)?.reportCount
-        } else {
-            comments.incrementReportCount(targetId)
-            comments.findByIdOrNull(targetId)?.reportCount
-        } ?: 0
+        if (targetType == "POST") posts.incrementReportCount(targetId) else comments.incrementReportCount(targetId)
+        return reports.openReporters(targetType, targetId).size
     }
 
     override fun setHidden(targetType: String, targetId: UUID, hidden: String?) {

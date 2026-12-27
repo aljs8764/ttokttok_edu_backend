@@ -100,7 +100,7 @@ interface CommunityPort {
     fun likedComments(postId: UUID, user: UserId): Set<UUID>
     fun toggleLike(targetType: String, targetId: UUID, user: UserId, now: Instant): LikeResult
 
-    /** 같은 사람이 이미 신고했으면 null, 아니면 신고 뒤 서로 다른 신고자 수 */
+    /** 같은 사람이 이미 신고했으면 null, 아니면 아직 처리되지 않은 신고 수(= 서로 다른 신고자 수). 운영사가 처리한 신고는 세지 않는다 */
     fun report(targetType: String, targetId: UUID, reporter: UserId, reason: String, memo: String?, now: Instant): Int?
     fun setHidden(targetType: String, targetId: UUID, hidden: String?)
 
