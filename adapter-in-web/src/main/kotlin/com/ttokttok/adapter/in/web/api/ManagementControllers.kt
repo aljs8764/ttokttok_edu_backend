@@ -24,6 +24,7 @@ import com.ttokttok.domain.common.UserId
 import com.ttokttok.domain.student.StudentStatus
 import com.ttokttok.domain.student.WithdrawalReason
 import com.ttokttok.domain.user.Role
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
@@ -198,20 +199,32 @@ class StudentImportController(private val importer: StudentImportUseCase) {
     data class CommitRequest(val sendInstallGuide: Boolean = true)
 
     @GetMapping("/template")
-    fun template(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID) =
-        xlsx(importer.template(jwt.userId(), inst(institutionId)), "똑똑_원생등록_템플릿.xlsx")
+    fun template(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID, request: HttpServletRequest) =
+        xlsx(
+            importer.template(jwt.userId(), inst(institutionId), RequestLanguage.of(request)),
+            if (RequestLanguage.isEnglish(request)) "Ttokttok_student_template.xlsx" else "똑똑_원생등록_템플릿.xlsx",
+        )
 
     @PostMapping(consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
-    fun upload(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID, @RequestPart("file") file: MultipartFile) =
-        importer.validate(jwt.userId(), inst(institutionId), file.bytes)
+    fun upload(
+        @AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID,
+        @RequestPart("file") file: MultipartFile, request: HttpServletRequest,
+    ) = importer.validate(jwt.userId(), inst(institutionId), file.bytes, RequestLanguage.of(request))
 
     @GetMapping("/{jobId}")
-    fun result(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID, @PathVariable jobId: UUID) =
-        importer.result(jwt.userId(), inst(institutionId), jobId)
+    fun result(
+        @AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID,
+        @PathVariable jobId: UUID, request: HttpServletRequest,
+    ) = importer.result(jwt.userId(), inst(institutionId), jobId, RequestLanguage.of(request))
 
     @GetMapping("/{jobId}/errors")
-    fun errors(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID, @PathVariable jobId: UUID) =
-        xlsx(importer.errorReport(jwt.userId(), inst(institutionId), jobId), "원생등록_오류행.xlsx")
+    fun errors(
+        @AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID,
+        @PathVariable jobId: UUID, request: HttpServletRequest,
+    ) = xlsx(
+        importer.errorReport(jwt.userId(), inst(institutionId), jobId, RequestLanguage.of(request)),
+        if (RequestLanguage.isEnglish(request)) "student_upload_errors.xlsx" else "원생등록_오류행.xlsx",
+    )
 
     @PostMapping("/{jobId}/commit")
     fun commit(

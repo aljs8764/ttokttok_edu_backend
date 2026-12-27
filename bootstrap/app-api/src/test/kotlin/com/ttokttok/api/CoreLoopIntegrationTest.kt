@@ -377,6 +377,42 @@ class CoreLoopIntegrationTest {
         byOutcome.getValue("KEPT")["postTitle"].asText() shouldBe "괜찮은 글"
     }
 
+    @Test
+    fun `자동 숨김된 글을 문제 없음으로 닫으면 다시 보이고, 처리된 신고는 다시 세지 않는다`() {
+        val owner = call(HttpMethod.POST, "/api/v1/auth/institutions", null, null,
+            mapOf("institutionName" to "F학원", "ownerName" to "원장F", "email" to "f-$run@ttok.dev", "password" to "Passw0rd!")).expect(201)
+        val ownerToken = owner["accessToken"].asText()
+        val instId = owner["user"]["memberships"][0]["institutionId"].asText()
+        val admin = call(HttpMethod.POST, "/api/v1/auth/institutions", null, null,
+            mapOf("institutionName" to "운영F", "ownerName" to "운영자", "email" to "opf-$run@ttok.dev", "password" to "Passw0rd!")).expect(201)
+        jdbc.update("insert into platform_admin (user_id) values (?)", UUID.fromString(admin["user"]["id"].asText()))
+        val teachers = listOf(1, 2).map { n ->
+            call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
+                mapOf("name" to "교사F$n", "email" to "tf$n-$run@ttok.dev", "temporaryPassword" to "Temp1234!", "role" to "TEACHER")).expect(201)
+            call(HttpMethod.POST, "/api/v1/auth/login", null, null,
+                mapOf("loginId" to "tf$n-$run@ttok.dev", "password" to "Temp1234!")).expect(200)["accessToken"].asText()
+        }
+        (teachers + ownerToken).forEach { call(HttpMethod.POST, "/api/v1/community/rules", it, null, null).expect(200) }
+        val postId = call(HttpMethod.POST, "/api/v1/community/boards/I-$instId-STAFF/posts", ownerToken, null,
+            mapOf("category" to "FREE", "title" to "신고된 글", "body" to "본문")).expect(201)["post"]["id"].asText()
+        val path = "/api/v1/community/posts/$postId"
+        // 기관 게시판은 3명이 신고하면 자동 숨김 — 앞의 두 명은 바로 넣는다
+        listOf(owner, admin).forEach {
+            jdbc.update(
+                "insert into community_report (id, target_type, target_id, reporter_id, reason, created_at) values (?, 'POST', ?, ?, 'ABUSE', now())",
+                UUID.randomUUID(), UUID.fromString(postId), UUID.fromString(it["user"]["id"].asText()),
+            )
+        }
+        call(HttpMethod.POST, "$path/report", teachers[0], null, mapOf("reason" to "ABUSE")).expect(204)
+        call(HttpMethod.GET, path, teachers[1], null, null).expect(404)
+
+        call(HttpMethod.POST, "/api/v1/platform/community/POST/$postId/resolve", admin["accessToken"].asText(), null, mapOf("action" to "DISMISS")).expect(204)
+        call(HttpMethod.GET, path, teachers[1], null, null).expect(200)
+
+        call(HttpMethod.POST, "$path/report", teachers[1], null, mapOf("reason" to "ABUSE")).expect(204)
+        call(HttpMethod.GET, path, teachers[0], null, null).expect(200)
+    }
+
     // ── helpers ──
     private fun drainOutbox() { while (processOutbox.processBatch(50) > 0) Unit }
 

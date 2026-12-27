@@ -173,6 +173,35 @@ class StudentManagementIntegrationTest {
     }
 
     @Test
+    fun `엑셀 업로드 영어 - 영어 템플릿을 그대로 올릴 수 있고 행 오류도 영어다`() {
+        fun english(path: String) = mvc.perform(
+            request(HttpMethod.GET, path).header("Authorization", "Bearer $ownerToken").header("X-Institution-Id", instId).header("Accept-Language", "en"),
+        ).andReturn().response.also { it.status shouldBe 200 }.contentAsByteArray
+
+        val headers = sheets.read(english("/api/v1/students/import/template"), 10).first().cells.keys.toList()
+        headers.toSet() shouldBe setOf("Name*", "Birth date*", "Class name*", "Guardian phone*", "Guardian relation", "Grade", "Memo")
+
+        val columns = listOf("Name*", "Birth date*", "Class name*", "Guardian phone*", "Guardian relation", "Grade", "Memo")
+        val file = sheets.write("Students", columns, listOf(
+            listOf("Amy Lee", "2017-01-01", "초등 A반", phone(), "Mother", "", ""),
+            listOf("Ben Lee", "2017-03-03", "없는반", phone(), "", "", ""),
+        ))
+        val res = mvc.perform(
+            multipart("/api/v1/students/import").file(MockMultipartFile("file", "students.xlsx", "application/octet-stream", file))
+                .header("Authorization", "Bearer $ownerToken").header("X-Institution-Id", instId).header("Accept-Language", "en"),
+        ).andReturn().response
+        res.status shouldBe 200
+        val validated = json.readTree(res.getContentAsString(Charsets.UTF_8))
+        validated["validRows"].asInt() shouldBe 1
+        validated["errors"].size() shouldBe 1
+        validated["errors"][0]["column"].asText() shouldBe "Class name*"
+        validated["errors"][0]["message"].asText() shouldBe "Class not registered: 없는반"
+
+        val row = sheets.read(english("/api/v1/students/import/${validated["jobId"].asText()}/errors"), 10).single().cells
+        row shouldBe mapOf("Row" to "3", "Column" to "Class name*", "Error" to "Class not registered: 없는반")
+    }
+
+    @Test
     fun `교직원 목록과 임시 비밀번호 → 변경`() {
         val teacher = call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
             mapOf("name" to "유선생", "email" to "t-$run@ttok.dev", "temporaryPassword" to "Temp1234!")).expect(201)["userId"].asText()

@@ -30,7 +30,7 @@ enum class StatsSection { KPI, CLASSROOMS, ENROLLMENT }
 
 /** STAT-007 맞춤 리포트 (엑셀) */
 interface ExportStatsReportUseCase {
-    fun export(actor: UserId, institutionId: InstitutionId, from: LocalDate?, to: LocalDate?, sections: Set<StatsSection>): ExportedFile
+    fun export(actor: UserId, institutionId: InstitutionId, from: LocalDate?, to: LocalDate?, sections: Set<StatsSection>, lang: UiLocale = UiLocale.KO): ExportedFile
 }
 
 data class DailyKpi(

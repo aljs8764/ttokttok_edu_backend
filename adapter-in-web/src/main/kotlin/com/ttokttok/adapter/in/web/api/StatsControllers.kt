@@ -6,6 +6,7 @@ import com.ttokttok.application.port.`in`.StatsQuery
 import com.ttokttok.application.port.`in`.StatsSection
 import com.ttokttok.domain.common.ClassroomId
 import com.ttokttok.domain.common.InvalidInputException
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
@@ -78,7 +79,8 @@ class StatsController(
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) from: LocalDate?,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) to: LocalDate?,
         @RequestParam(defaultValue = "KPI,CLASSROOMS,ENROLLMENT") sections: String,
-    ) = export.export(jwt.userId(), inst(institutionId), from, to, parseSections(sections)).let { xlsx(it.bytes, it.filename) }
+        request: HttpServletRequest,
+    ) = export.export(jwt.userId(), inst(institutionId), from, to, parseSections(sections), RequestLanguage.of(request)).let { xlsx(it.bytes, it.filename) }
 
     private fun parseSections(raw: String): Set<StatsSection> = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map {
         runCatching { StatsSection.valueOf(it.uppercase()) }

@@ -67,8 +67,8 @@ interface PlatformUsageQuery {
     fun overview(actor: UserId, days: Int): PlatformUsageOverview
     /** institutionId = null 이면 플랫폼 전체 합계 */
     fun hourly(actor: UserId, institutionId: UUID?, days: Int): List<UsagePoint>
-    fun alerts(actor: UserId, openOnly: Boolean): List<UsageAlertView>
-    fun acknowledge(actor: UserId, alertId: UUID): UsageAlertView
+    fun alerts(actor: UserId, openOnly: Boolean, lang: UiLocale = UiLocale.KO): List<UsageAlertView>
+    fun acknowledge(actor: UserId, alertId: UUID, lang: UiLocale = UiLocale.KO): UsageAlertView
 }
 
 // ───────── SET-007 ─────────

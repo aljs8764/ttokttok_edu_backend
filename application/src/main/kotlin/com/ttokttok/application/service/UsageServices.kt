@@ -132,17 +132,17 @@ class PlatformUsageService(
     }
 
     @Transactional(readOnly = true)
-    override fun alerts(actor: UserId, openOnly: Boolean): List<UsageAlertView> {
+    override fun alerts(actor: UserId, openOnly: Boolean, lang: UiLocale): List<UsageAlertView> {
         guard.require(actor)
-        return usage.alerts(openOnly, 200)
+        return usage.alerts(openOnly, 200).map { it.copy(message = lang.text(it.message)) }
     }
 
     @Transactional
-    override fun acknowledge(actor: UserId, alertId: UUID): UsageAlertView {
+    override fun acknowledge(actor: UserId, alertId: UUID, lang: UiLocale): UsageAlertView {
         guard.require(actor)
         val a = usage.findAlert(alertId) ?: throw NotFoundException("경고")
         if (a.acknowledgedAt == null) usage.acknowledge(alertId, actor, clock.now())
-        return usage.findAlert(alertId)!!
+        return usage.findAlert(alertId)!!.let { it.copy(message = lang.text(it.message)) }
     }
 }
 

@@ -380,14 +380,17 @@ class CommunityModerationService(
         if (a !in actions) throw InvalidInputException("INVALID_ACTION", "처리 방법은 HIDE·RESTORE·DELETE·DISMISS 입니다")
         community.authorOf(t, targetId) ?: throw NotFoundException(if (t == "POST") "게시글" else "댓글")
         val now = clock.now()
-        val postId = if (t == "POST") targetId else community.findComment(targetId)?.postId
-        val board = postId?.let { community.findPost(it) }?.board
+        val comment = if (t == "COMMENT") community.findComment(targetId) else null
+        val post = community.findPost(comment?.postId ?: targetId)
+        val board = post?.board
+        val hidden = if (t == "POST") post?.hidden else comment?.hidden
         val reporters = community.openReporters(t, targetId)
         when (a) {
             "HIDE" -> community.setHidden(t, targetId, "MODERATED")
             "RESTORE" -> community.setHidden(t, targetId, null)
             "DELETE" -> if (t == "POST") community.deletePost(targetId, now) else community.deleteComment(targetId, now)
-            "DISMISS" -> Unit
+            // 신고 누적으로 자동 숨김된 글을 '문제 없음'으로 판정하면 다시 보이게 한다. 운영사가 직접 숨긴 글은 그대로 둔다
+            "DISMISS" -> if (hidden == "REPORTED") community.setHidden(t, targetId, null)
         }
         community.resolveReports(t, targetId, actor, a, now)
         // 신고한 사람에게 검토가 끝났다고만 알린다. 결과는 '내 활동 > 신고 내역'에서 본다

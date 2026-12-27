@@ -23,6 +23,7 @@ import com.ttokttok.application.port.`in`.MonthlyEnrollment
 import com.ttokttok.application.port.`in`.ReasonCount
 import com.ttokttok.application.port.`in`.StatsQuery
 import com.ttokttok.application.port.`in`.StatsSection
+import com.ttokttok.application.port.`in`.UiLocale
 import com.ttokttok.application.port.out.AuditEntry
 import com.ttokttok.application.port.out.AuditLogPort
 import com.ttokttok.application.port.out.ClockPort
@@ -204,7 +205,7 @@ class ExportStatsReportService(
 ) : ExportStatsReportUseCase {
 
     @Transactional
-    override fun export(actor: UserId, institutionId: InstitutionId, from: LocalDate?, to: LocalDate?, sections: Set<StatsSection>): ExportedFile {
+    override fun export(actor: UserId, institutionId: InstitutionId, from: LocalDate?, to: LocalDate?, sections: Set<StatsSection>, lang: UiLocale): ExportedFile {
         guard.requireManager(actor, institutionId)
         if (sections.isEmpty()) throw InvalidInputException("NO_SECTIONS", "리포트에 넣을 항목을 하나 이상 고르세요")
         val institution = institutions.findById(institutionId) ?: throw NotFoundException("기관")
@@ -219,6 +220,7 @@ class ExportStatsReportService(
                 enrollmentTrend = if (StatsSection.ENROLLMENT in sections) {
                     statsService.buildTrend(institutionId, YearMonth.from(range.from), YearMonth.from(range.to))
                 } else null,
+                label = lang::text,
             ),
         )
         audit.record(
@@ -227,7 +229,7 @@ class ExportStatsReportService(
                 mapOf("from" to range.from.toString(), "to" to range.to.toString(), "sections" to sections.map { it.name }), now,
             ),
         )
-        return ExportedFile("${institution.name.replace(Regex("""[\\/:*?"<>|\s]+"""), "_")}_통계리포트_${range.from}_${range.to}.xlsx", bytes)
+        return ExportedFile("${institution.name.replace(Regex("""[\\/:*?"<>|\s]+"""), "_")}_${if (lang == UiLocale.EN) "stats_report" else "통계리포트"}_${range.from}_${range.to}.xlsx", bytes)
     }
 }
 

@@ -86,10 +86,11 @@ interface ManageGuardianUseCase {
 // ───────── 엑셀 일괄 업로드 (STU-002) ─────────
 
 interface StudentImportUseCase {
-    fun template(actor: UserId, institutionId: InstitutionId): ByteArray
-    fun validate(actor: UserId, institutionId: InstitutionId, file: ByteArray): ImportResult
-    fun result(actor: UserId, institutionId: InstitutionId, jobId: UUID): ImportResult
-    fun errorReport(actor: UserId, institutionId: InstitutionId, jobId: UUID): ByteArray
+    /** [lang]: 엑셀 문구·행 오류의 언어 (SET-007). 업로드는 어느 언어의 템플릿이든 받는다 */
+    fun template(actor: UserId, institutionId: InstitutionId, lang: UiLocale = UiLocale.KO): ByteArray
+    fun validate(actor: UserId, institutionId: InstitutionId, file: ByteArray, lang: UiLocale = UiLocale.KO): ImportResult
+    fun result(actor: UserId, institutionId: InstitutionId, jobId: UUID, lang: UiLocale = UiLocale.KO): ImportResult
+    fun errorReport(actor: UserId, institutionId: InstitutionId, jobId: UUID, lang: UiLocale = UiLocale.KO): ByteArray
     fun commit(actor: UserId, institutionId: InstitutionId, jobId: UUID, sendInstallGuide: Boolean): CommitResult
 
     data class ImportResult(val jobId: UUID, val totalRows: Int, val validRows: Int, val errors: List<ImportError>, val committed: Boolean)
