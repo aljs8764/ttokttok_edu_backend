@@ -181,7 +181,7 @@
   - 웹: `/dashboard` 가 역할로 분기(원장·실장 = 원장 대시보드: 경영 KPI·처리 대기함·반별 현황·수납·이탈 위험·교직원·공지·기관 비교 + 기존 DASH-001~007, 교사 = 교사 대시보드 6개 위젯). `?teacherId=` 교사 화면 보기, '위젯 설정' 다이얼로그. 파일 `src/lib/dashboard.ts`, `src/components/dashboard/*`. page 에 Suspense 추가.
   - 앱: 교사 홈 맨 위 '오늘 할 일' 요약 카드 → `/today`(`features/teacher/teacher_dashboard.dart`), 출퇴근·공지 완료·보호자 전화(tel:). 진도 기록은 앱에 화면이 없어 안내만.
   - 이탈 위험 기준 설정 (2026-12-23): V30 `institution_churn_policy`(행이 없으면 `ChurnPolicy` 기본값). 원장·실장 `GET·PUT /dashboard/owner/churn-policy` {reasons, threshold 15~100, minAbsences 1~10, absenceRisePct 5~100, unreadPct 10~100}. 징후별 점수(가중치)는 고정. 고른 징후를 다 더해도 기준 점수에 못 미치면 400. 웹: 이탈 위험 위젯의 '기준 설정' 창(`ChurnPolicyDialog.tsx`)
-  - 남은 것: 앱 위젯 배치(웹만), 다기관 비교의 기관 전환은 웹만
+  - 앱 위젯 배치는 2026-12-29 완료(아래). 남은 것: 다기관 비교의 기관 전환은 웹만
 - P3-⑦ 익명 커뮤니티 COM-001~009 (2026-10-12 기능명세서 v1.2 추가분; 백엔드 49ff88b, 웹 de8f184, 앱 e847118): V26. 학생 커뮤니티 COM-010 은 보류(미성년자 보호 설계 후).
   - 게시판은 표 없이 키로: `L-OWNER`(원장)·`L-STAFF`(실장·교사)·`L-PARENT`(학부모) 전국 라운지, `I-{기관ID}-STAFF`·`I-{기관ID}-PARENT` 우리 기관. 자격은 매 요청 재계산 — 교직원 membership(OWNER/ADMIN/TEACHER), 학부모 = guardian.user_id 연결(LINKED)·퇴원 아닌 자녀. 샘플 기관·service_status≠ACTIVE 제외. 기관 헤더 없이 사용자 단위(앱은 `noInstitution`).
   - 익명: author_id 는 저장만, 응답엔 `mine`·익명 번호만. 라운지 글은 '역할 · 시도'(institution.address 첫 단어 → 서울·경기·충북 …), 기관 게시판은 표시 없음('익명'). 댓글은 글마다 고정 번호(`community_anon`, 0 = 글쓴이), 답글 한 단계, 삭제 댓글은 '삭제된 댓글'로 남김.
@@ -242,6 +242,10 @@
 - 커뮤니티 신고 처리 버그 수정 (2026-12-28)
   - 신고 누적으로 자동 숨김된 글을 운영사가 '문제 없음(DISMISS)'으로 닫아도 계속 숨겨져 있던 것 → 다시 보인다(운영사가 직접 숨긴 글은 그대로). 이미 그렇게 닫혀 숨어 있는 글은 콘솔의 '복구'로 되돌린다
   - 자동 숨김 기준이 처리 끝난 신고까지 세어, 복구한 글이 신고 한 건에 다시 숨겨지던 것 → 아직 처리되지 않은 신고만 센다
+- 교사앱 '오늘 할 일' 화면 구성 DASH-017 (2026-12-29, 앱만, 실기기 미확인)
+  - '오늘 할 일' 오른쪽 위 버튼에서 항목 6개를 켜고 끄고 순서를 바꾼다. 기존 API `GET·PUT·DELETE /me/dashboard-layout/TEACHER` 를 그대로 써서 관리자 웹 교사 대시보드와 배치를 공유한다(백엔드 변경 없음)
+  - 앱 `lib/features/teacher/teacher_layout.dart`. **위젯 key·기본 순서는 웹 `TEACHER_WIDGETS` 와 같아야 한다** — 웹에 위젯을 더하면 앱에도 더할 것. 앱이 모르는 key 는 저장할 때 그대로 보존한다
+  - 배치를 못 읽으면 기본 배치로 보여 준다. 항목을 숨겨도 홈 요약 카드의 숫자는 그대로 나온다
 
 ## 남은 일
 - 사용자 PC 에서: 관리자 웹 `npm install`·`npm run build`, 앱 `flutter pub get`(pubspec.lock 커밋)·세 flavor 실행 확인, 백엔드 빌드·V8 마이그레이션 적용 확인
