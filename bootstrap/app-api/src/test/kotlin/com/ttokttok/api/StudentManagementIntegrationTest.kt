@@ -202,6 +202,33 @@ class StudentManagementIntegrationTest {
     }
 
     @Test
+    fun `교재와 진도 - 쓰고 고치고 알림장에 인용하고 지운다`() {
+        val book = call(HttpMethod.POST, "/api/v1/classes/$classA/textbooks", ownerToken, instId, mapOf("name" to "수학 3-1")).expect(201)["id"].asText()
+        call(HttpMethod.GET, "/api/v1/classes/$classA/textbooks", ownerToken, instId, null).expect(200)[0]["name"].asText() shouldBe "수학 3-1"
+        val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))
+
+        val path = "/api/v1/classes/$classA/progress"
+        // 다른 반의 교재는 쓸 수 없다
+        call(HttpMethod.POST, "/api/v1/classes/$classB/progress", ownerToken, instId,
+            mapOf("date" to "$today", "textbookId" to book, "content" to "1단원")).expect(400)["code"].asText() shouldBe "INVALID_TEXTBOOK"
+        val id = call(HttpMethod.POST, path, ownerToken, instId,
+            mapOf("date" to "$today", "textbookId" to book, "content" to "1단원", "homework" to null)).expect(201)["id"].asText()
+        // 교재 없이도 고칠 수 있다
+        call(HttpMethod.PUT, "/api/v1/progress/$id", ownerToken, instId,
+            mapOf("date" to "$today", "textbookId" to null, "content" to "2단원", "homework" to "p.10")).expect(200)
+        val row = call(HttpMethod.GET, "$path?from=${today.minusDays(90)}", ownerToken, instId, null).expect(200).single()
+        row["content"].asText() shouldBe "2단원"
+        row["textbookId"].isNull shouldBe true
+        row["authorName"].asText() shouldBe "한원장"
+
+        call(HttpMethod.POST, "/api/v1/curriculum/quote", ownerToken, instId, mapOf("classroomIds" to listOf(classA, classB)))
+            .expect(200)["text"].asText() shouldBe "[초등 A반] ${today.monthValue}/${today.dayOfMonth} 진도: 2단원\n숙제: p.10"
+
+        call(HttpMethod.DELETE, "/api/v1/progress/$id", ownerToken, instId, null).expect(204)
+        call(HttpMethod.GET, path, ownerToken, instId, null).expect(200).size() shouldBe 0
+    }
+
+    @Test
     fun `교직원 목록과 임시 비밀번호 → 변경`() {
         val teacher = call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
             mapOf("name" to "유선생", "email" to "t-$run@ttok.dev", "temporaryPassword" to "Temp1234!")).expect(201)["userId"].asText()

@@ -179,7 +179,7 @@
   - 교직원 공지 `staff_memo`(+target, ack): `POST/GET /staff-memos`(원장·실장, 대상 비우면 전체 교직원), `GET /staff-memos/{id}/acks`, `DELETE /staff-memos/{id}`(취소), `GET /staff-memos/mine`, `POST /staff-memos/{id}/ack`(본문 없음 = 읽음, {done}=완료 표시/해제). 받는 교직원에게 교사 푸시 type `staff_memo`(템플릿 STAFF_MEMO).
   - 위젯 배치 `user_dashboard_layout`: `GET/PUT/DELETE /me/dashboard-layout/{OWNER|TEACHER}` {widgets:[{key,visible}]}. 저장 없으면 빈 목록 → 화면 기본 배치, 새 위젯은 끝에 보이게 붙음(`mergeLayout`).
   - 웹: `/dashboard` 가 역할로 분기(원장·실장 = 원장 대시보드: 경영 KPI·처리 대기함·반별 현황·수납·이탈 위험·교직원·공지·기관 비교 + 기존 DASH-001~007, 교사 = 교사 대시보드 6개 위젯). `?teacherId=` 교사 화면 보기, '위젯 설정' 다이얼로그. 파일 `src/lib/dashboard.ts`, `src/components/dashboard/*`. page 에 Suspense 추가.
-  - 앱: 교사 홈 맨 위 '오늘 할 일' 요약 카드 → `/today`(`features/teacher/teacher_dashboard.dart`), 출퇴근·공지 완료·보호자 전화(tel:). 진도 기록은 앱에 화면이 없어 안내만.
+  - 앱: 교사 홈 맨 위 '오늘 할 일' 요약 카드 → `/today`(`features/teacher/teacher_dashboard.dart`), 출퇴근·공지 완료·보호자 전화(tel:). 진도 기록 화면은 2026-12-30 추가(아래).
   - 이탈 위험 기준 설정 (2026-12-23): V30 `institution_churn_policy`(행이 없으면 `ChurnPolicy` 기본값). 원장·실장 `GET·PUT /dashboard/owner/churn-policy` {reasons, threshold 15~100, minAbsences 1~10, absenceRisePct 5~100, unreadPct 10~100}. 징후별 점수(가중치)는 고정. 고른 징후를 다 더해도 기준 점수에 못 미치면 400. 웹: 이탈 위험 위젯의 '기준 설정' 창(`ChurnPolicyDialog.tsx`)
   - 앱 위젯 배치는 2026-12-29 완료(아래). 남은 것: 다기관 비교의 기관 전환은 웹만
 - P3-⑦ 익명 커뮤니티 COM-001~009 (2026-10-12 기능명세서 v1.2 추가분; 백엔드 49ff88b, 웹 de8f184, 앱 e847118): V26. 학생 커뮤니티 COM-010 은 보류(미성년자 보호 설계 후).
@@ -246,6 +246,10 @@
   - '오늘 할 일' 오른쪽 위 버튼에서 항목 6개를 켜고 끄고 순서를 바꾼다. 기존 API `GET·PUT·DELETE /me/dashboard-layout/TEACHER` 를 그대로 써서 관리자 웹 교사 대시보드와 배치를 공유한다(백엔드 변경 없음)
   - 앱 `lib/features/teacher/teacher_layout.dart`. **위젯 key·기본 순서는 웹 `TEACHER_WIDGETS` 와 같아야 한다** — 웹에 위젯을 더하면 앱에도 더할 것. 앱이 모르는 key 는 저장할 때 그대로 보존한다
   - 배치를 못 읽으면 기본 배치로 보여 준다. 항목을 숨겨도 홈 요약 카드의 숫자는 그대로 나온다
+- 교사앱 진도·숙제 CLS-005 (2026-12-30, 실기기 미확인)
+  - 앱 `/class/:id/progress`(`lib/features/teacher/progress_screen.dart`): 최근 90일 목록, 쓰기·고치기·지우기, 교재 고르기·추가. 들어가는 곳은 반 출결 화면 위쪽 책 아이콘과 '오늘 할 일'의 진도 미기록 줄(누르면 바로 쓰기 창). 교재 이름 바꾸기·보관은 웹에서만
+  - 앱 알림장 쓰기: 대상에서 반을 고르면 '진도 불러오기'로 최근 진도·숙제를 본문 끝에 붙인다(웹과 같은 동작, `POST /curriculum/quote`)
+  - 백엔드 기능 변경 없음. 테스트가 없던 교재·진도·인용 API 에 통합 테스트 추가(`StudentManagementIntegrationTest`)
 
 ## 남은 일
 - 사용자 PC 에서: 관리자 웹 `npm install`·`npm run build`, 앱 `flutter pub get`(pubspec.lock 커밋)·세 flavor 실행 확인, 백엔드 빌드·V8 마이그레이션 적용 확인
