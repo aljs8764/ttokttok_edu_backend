@@ -28,6 +28,8 @@ interface ManageEventUseCase {
         val rsvpEnabled: Boolean,
         val rsvpDeadline: Instant?,
         val reminderHoursBefore: Int?,
+        /** 같은 키의 재전송은 처음 만든 것을 돌려준다 */
+        val idempotencyKey: String? = null,
     )
 
     data class UpdateCommand(

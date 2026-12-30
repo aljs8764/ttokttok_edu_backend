@@ -25,3 +25,8 @@ data class AuditLogView(
 interface CleanupStaleFilesUseCase {
     fun cleanup(limit: Int): Int
 }
+
+/** 지난 작성 요청 키(Idempotency-Key) 정리 — 매일 */
+interface PurgeCreateRequestsUseCase {
+    fun purge(): Int
+}

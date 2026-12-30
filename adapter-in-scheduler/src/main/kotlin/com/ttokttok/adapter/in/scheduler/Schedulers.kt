@@ -8,6 +8,7 @@ import com.ttokttok.application.port.`in`.ParentNotificationUseCase
 import com.ttokttok.application.port.`in`.ProcessOutboxUseCase
 import com.ttokttok.application.port.`in`.PlatformBillingUseCase
 import com.ttokttok.application.port.`in`.PublishDueNoticesUseCase
+import com.ttokttok.application.port.`in`.PurgeCreateRequestsUseCase
 import com.ttokttok.application.port.`in`.ShuttleTripUseCase
 import com.ttokttok.application.port.`in`.UsageAnomalyUseCase
 import com.ttokttok.application.port.`in`.RemindEventUseCase
@@ -94,6 +95,17 @@ class StaleFileCleanupScheduler(private val cleanup: CleanupStaleFilesUseCase) {
     @SchedulerLock(name = "files.cleanupStale")
     fun run() {
         while (cleanup.cleanup(200) == 200) Unit
+    }
+}
+
+/** 7일 지난 작성 요청 키(Idempotency-Key) 정리 (매일 03:40) */
+@Component
+@ConditionalOnProperty(name = ["ttok.scheduler.enabled"], havingValue = "true", matchIfMissing = true)
+class CreateRequestPurgeScheduler(private val purge: PurgeCreateRequestsUseCase) {
+    @Scheduled(cron = "0 40 3 * * *", zone = "Asia/Seoul")
+    @SchedulerLock(name = "createRequest.purge")
+    fun run() {
+        purge.purge()
     }
 }
 

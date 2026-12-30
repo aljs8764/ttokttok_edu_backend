@@ -189,12 +189,21 @@ class ComposeNoticeService(
     private val notices: NoticePort,
     private val views: NoticeViewAssembler,
     private val fileRefs: FileRefResolver,
+    private val once: CreateOnce,
     private val clock: ClockPort,
 ) : ComposeNoticeUseCase {
 
     @Transactional
     override fun create(command: ComposeNoticeUseCase.Command): NoticeView {
         audience.authorize(command.actor, command.institutionId, command.kind, command.targets)
+        return once.run(
+            command.institutionId, command.actor, "NOTICE", command.idempotencyKey,
+            existing = { id -> views.view(notices.find(NoticeId(id), command.institutionId) ?: throw NotFoundException("알림장")) },
+            idOf = { it.id.value },
+        ) { compose(command) }
+    }
+
+    private fun compose(command: ComposeNoticeUseCase.Command): NoticeView {
         fileRefs.requireUsable(command.attachments, command.institutionId, FilePurpose.NOTICE_ATTACHMENT)
         val now = clock.now()
         val notice = Notice.compose(

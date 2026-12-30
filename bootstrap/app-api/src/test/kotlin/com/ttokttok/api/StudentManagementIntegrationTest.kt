@@ -17,6 +17,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
@@ -39,6 +40,7 @@ class StudentManagementIntegrationTest {
     @Autowired lateinit var alimtalkPort: SendAlimtalkPort
     @Autowired lateinit var emailPort: SendEmailPort
     @Autowired lateinit var sheets: SpreadsheetPort
+    @Autowired lateinit var jdbc: JdbcTemplate
 
     private val alimtalk get() = alimtalkPort as RecordingAlimtalkSender
     private val email get() = emailPort as RecordingEmailSender
@@ -202,6 +204,56 @@ class StudentManagementIntegrationTest {
     }
 
     @Test
+    fun `같은 Idempotency-Key 로 다시 보낸 알림장·행사는 한 번만 만든다`() {
+        newStudent("김하나", classA, phone())
+        val targets = listOf(mapOf("scope" to "CLASS", "id" to classA))
+        val startsAt = java.time.Instant.now().plus(java.time.Duration.ofDays(3)).toString()
+        val bodies = mapOf(
+            "notices" to mapOf("title" to "안내", "body" to "내일 체험학습", "targets" to targets),
+            "events" to mapOf("title" to "소풍", "startsAt" to startsAt, "rsvpEnabled" to false, "targets" to targets),
+        )
+        bodies.forEach { (path, body) ->
+            fun send(key: String?) = call(HttpMethod.POST, "/api/v1/$path", ownerToken, instId, body, idempotencyKey = key).expect(201)["id"].asText()
+            val first = send("$run-1")
+            send("$run-1") shouldBe first
+            (send("$run-2") != first) shouldBe true
+            // 키가 없으면(관리자 웹) 보낼 때마다 만든다
+            (send(null) != first) shouldBe true
+            call(HttpMethod.GET, "/api/v1/$path", ownerToken, instId, null).expect(200)["totalElements"].asLong() shouldBe 3
+        }
+
+        // 실패한 요청의 키는 남지 않아 고쳐서 다시 보낼 수 있다
+        val empty = mapOf("title" to "안내", "body" to "본문", "targets" to listOf(mapOf("scope" to "CLASS", "id" to classB)))
+        call(HttpMethod.POST, "/api/v1/notices", ownerToken, instId, empty, idempotencyKey = "$run-3").expect(400)["code"].asText() shouldBe "NO_RECIPIENTS"
+        call(HttpMethod.POST, "/api/v1/notices", ownerToken, instId, bodies.getValue("notices"), idempotencyKey = "$run-3").expect(201)
+    }
+
+    @Test
+    fun `앨범 - 올리고 다시 보내도 하나, 목록·상세·삭제`() {
+        // 서명 URL 만 만들고 S3 에는 접속하지 않는다
+        System.setProperty("aws.accessKeyId", "test")
+        System.setProperty("aws.secretAccessKey", "test")
+        newStudent("김하나", classA, phone())
+        val file = UUID.randomUUID()
+        jdbc.update(
+            """insert into stored_file (id, institution_id, uploader_id, purpose, original_name, mime, size, storage_key, status)
+               select ?, m.institution_id, m.user_id, 'ALBUM_MEDIA', 'a.mp4', 'video/mp4', 10, ?, 'UPLOADED' from membership m where m.institution_id = ?""",
+            file, "test/$file.mp4", UUID.fromString(instId),
+        ) shouldBe 1
+        val body = mapOf("title" to "소풍", "files" to listOf(file), "targets" to listOf(mapOf("scope" to "CLASS", "id" to classA)))
+        val id = call(HttpMethod.POST, "/api/v1/albums", ownerToken, instId, body, idempotencyKey = "$run-a").expect(201)["id"].asText()
+        call(HttpMethod.POST, "/api/v1/albums", ownerToken, instId, body, idempotencyKey = "$run-a").expect(201)["id"].asText() shouldBe id
+
+        val row = call(HttpMethod.GET, "/api/v1/albums", ownerToken, instId, null).expect(200).single()
+        row["itemCount"].asInt() shouldBe 1
+        row["recipients"].asInt() shouldBe 1
+        call(HttpMethod.GET, "/api/v1/albums/$id", ownerToken, instId, null).expect(200)["items"][0]["mime"].asText() shouldBe "video/mp4"
+
+        call(HttpMethod.DELETE, "/api/v1/albums/$id", ownerToken, instId, null).expect(204)
+        call(HttpMethod.GET, "/api/v1/albums", ownerToken, instId, null).expect(200).size() shouldBe 0
+    }
+
+    @Test
     fun `교재와 진도 - 쓰고 고치고 알림장에 인용하고 지운다`() {
         val book = call(HttpMethod.POST, "/api/v1/classes/$classA/textbooks", ownerToken, instId, mapOf("name" to "수학 3-1")).expect(201)["id"].asText()
         call(HttpMethod.GET, "/api/v1/classes/$classA/textbooks", ownerToken, instId, null).expect(200)[0]["name"].asText() shouldBe "수학 3-1"
@@ -280,10 +332,11 @@ class StudentManagementIntegrationTest {
         return body
     }
 
-    private fun call(method: HttpMethod, path: String, token: String?, instId: String?, body: Any?, raw: Boolean = false): Res {
+    private fun call(method: HttpMethod, path: String, token: String?, instId: String?, body: Any?, raw: Boolean = false, idempotencyKey: String? = null): Res {
         val req = request(method, path).contentType(MediaType.APPLICATION_JSON)
         token?.let { req.header("Authorization", "Bearer $it") }
         instId?.let { req.header("X-Institution-Id", it) }
+        idempotencyKey?.let { req.header("Idempotency-Key", it) }
         body?.let { req.content(json.writeValueAsString(it)) }
         val res = mvc.perform(req).andReturn().response
         if (raw) return Res(res.status, json.nullNode())

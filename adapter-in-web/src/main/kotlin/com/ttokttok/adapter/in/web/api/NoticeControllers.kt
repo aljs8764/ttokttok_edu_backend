@@ -79,8 +79,11 @@ class NoticeController(
     /** 작성 + 즉시/예약 발송. 전체 공지(ANNOUNCEMENT)는 원장·실장만 */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun create(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID, @Valid @RequestBody req: NoticeRequest) =
-        compose.create(req.toCommand(jwt, institutionId)).toResponse()
+    fun create(
+        @AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID,
+        @RequestHeader(IDEMPOTENCY_HEADER, required = false) idempotencyKey: String?,
+        @Valid @RequestBody req: NoticeRequest,
+    ) = compose.create(req.toCommand(jwt, institutionId).copy(idempotencyKey = idempotencyKey)).toResponse()
 
     /** 발송 이력 (교사는 본인 작성분만) */
     @GetMapping

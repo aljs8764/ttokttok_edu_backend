@@ -32,7 +32,14 @@ interface StaffAlbumUseCase {
     /** 만든 사람 또는 원장·실장 */
     fun delete(actor: UserId, institutionId: InstitutionId, id: UUID)
 
-    data class Create(val title: String, val description: String?, val files: List<FileId>, val targets: List<NoticeTarget>)
+    data class Create(
+        val title: String,
+        val description: String?,
+        val files: List<FileId>,
+        val targets: List<NoticeTarget>,
+        /** 같은 키의 재전송은 처음 만든 것을 돌려준다 */
+        val idempotencyKey: String? = null,
+    )
 }
 
 /** NTC-011 앨범 — 학부모 앱 */
