@@ -74,13 +74,16 @@ class EventController(
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun create(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID, @Valid @RequestBody req: CreateRequest) =
-        manage.create(
-            ManageEventUseCase.CreateCommand(
-                jwt.userId(), inst(institutionId), req.title, req.body, req.location, req.startsAt, req.endsAt,
-                req.targets.map { it.toDomain() }, req.rsvpEnabled, req.rsvpDeadline, req.reminderHoursBefore,
-            ),
-        ).toResponse()
+    fun create(
+        @AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID,
+        @RequestHeader(IDEMPOTENCY_HEADER, required = false) idempotencyKey: String?,
+        @Valid @RequestBody req: CreateRequest,
+    ) = manage.create(
+        ManageEventUseCase.CreateCommand(
+            jwt.userId(), inst(institutionId), req.title, req.body, req.location, req.startsAt, req.endsAt,
+            req.targets.map { it.toDomain() }, req.rsvpEnabled, req.rsvpDeadline, req.reminderHoursBefore, idempotencyKey,
+        ),
+    ).toResponse()
 
     /** upcoming=true(기본): 어제 이후 시작 행사를 가까운 순으로 */
     @GetMapping

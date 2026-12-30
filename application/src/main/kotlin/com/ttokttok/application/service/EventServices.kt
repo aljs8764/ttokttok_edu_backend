@@ -127,6 +127,7 @@ class ManageEventService(
     private val targets: EventTargetPort,
     private val notifier: EventNotifier,
     private val views: EventViewAssembler,
+    private val once: CreateOnce,
     private val clock: ClockPort,
 ) : ManageEventUseCase {
 
@@ -134,6 +135,14 @@ class ManageEventService(
     override fun create(command: ManageEventUseCase.CreateCommand): EventView {
         // 대상 권한은 알림장과 같다: 교사는 담당 반, 전체는 원장·실장
         audience.authorize(command.actor, command.institutionId, NoticeKind.NOTE, command.targets)
+        return once.run(
+            command.institutionId, command.actor, "EVENT", command.idempotencyKey,
+            existing = { id -> views.view(events.find(SchoolEventId(id), command.institutionId) ?: throw NotFoundException("행사")) },
+            idOf = { it.id.value },
+        ) { register(command) }
+    }
+
+    private fun register(command: ManageEventUseCase.CreateCommand): EventView {
         val now = clock.now()
         val event = SchoolEvent.create(
             command.institutionId, command.actor, command.title, command.body, command.location,

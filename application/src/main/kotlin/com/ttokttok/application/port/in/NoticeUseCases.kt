@@ -29,6 +29,8 @@ interface ComposeNoticeUseCase {
         val sendAt: Instant?,
         /** 업로드 완료(NOTICE_ATTACHMENT)된 파일 id, 최대 10개 */
         val attachments: List<FileId> = emptyList(),
+        /** 같은 키의 재전송은 처음 만든 것을 돌려준다 */
+        val idempotencyKey: String? = null,
     )
 }
 

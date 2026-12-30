@@ -43,8 +43,14 @@ class AlbumController(private val albums: StaffAlbumUseCase) {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun create(@AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID, @Valid @RequestBody req: CreateRequest) =
-        albums.create(jwt.userId(), inst(institutionId), StaffAlbumUseCase.Create(req.title, req.description, req.files.map(::FileId), req.targets.map { it.toDomain() })).toResponse()
+    fun create(
+        @AuthenticationPrincipal jwt: Jwt, @RequestHeader(INSTITUTION_HEADER) institutionId: UUID,
+        @RequestHeader(IDEMPOTENCY_HEADER, required = false) idempotencyKey: String?,
+        @Valid @RequestBody req: CreateRequest,
+    ) = albums.create(
+        jwt.userId(), inst(institutionId),
+        StaffAlbumUseCase.Create(req.title, req.description, req.files.map(::FileId), req.targets.map { it.toDomain() }, idempotencyKey),
+    ).toResponse()
 
     @GetMapping
     fun list(

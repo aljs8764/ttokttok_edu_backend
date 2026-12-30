@@ -39,12 +39,20 @@ class StaffAlbumService(
     private val fileRefs: FileRefResolver,
     private val outbox: OutboxPort,
     private val realtime: RealtimePort,
+    private val once: CreateOnce,
     private val clock: ClockPort,
 ) : StaffAlbumUseCase {
 
     @Transactional
     override fun create(actor: UserId, institutionId: InstitutionId, command: StaffAlbumUseCase.Create): AlbumView {
         audience.authorize(actor, institutionId, NoticeKind.NOTE, command.targets)
+        return once.run(
+            institutionId, actor, "ALBUM", command.idempotencyKey,
+            existing = { detail(actor, institutionId, it) }, idOf = { it.id },
+        ) { publish(actor, institutionId, command) }
+    }
+
+    private fun publish(actor: UserId, institutionId: InstitutionId, command: StaffAlbumUseCase.Create): AlbumView {
         val title = command.title.trim()
         if (title.isEmpty() || title.length > 100) throw InvalidInputException("INVALID_TITLE", "제목은 1~100자입니다")
         if ((command.description?.length ?: 0) > 1000) throw InvalidInputException("INVALID_DESCRIPTION", "설명은 1000자까지입니다")
