@@ -210,7 +210,7 @@ class StudentManagementIntegrationTest {
         val startsAt = java.time.Instant.now().plus(java.time.Duration.ofDays(3)).toString()
         val bodies = mapOf(
             "notices" to mapOf("title" to "안내", "body" to "내일 체험학습", "targets" to targets),
-            "events" to mapOf("title" to "소풍", "startsAt" to startsAt, "targets" to targets),
+            "events" to mapOf("title" to "소풍", "startsAt" to startsAt, "rsvpEnabled" to false, "targets" to targets),
         )
         bodies.forEach { (path, body) ->
             fun send(key: String?) = call(HttpMethod.POST, "/api/v1/$path", ownerToken, instId, body, idempotencyKey = key).expect(201)["id"].asText()
