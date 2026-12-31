@@ -264,3 +264,8 @@ data class InstitutionMenusView(val menuGroupId: UUID?, val menuGroupName: Strin
 interface InstitutionMenusQuery {
     fun menus(actor: UserId, institutionId: InstitutionId): InstitutionMenusView
 }
+
+/** SAAS-008 API 차단용: 기관에서 끈 메뉴 키. 웹 요청 처리 전에 부르므로 권한 확인 없이 키만 돌려준다 */
+interface MenuAccessQuery {
+    fun disabledMenus(institutionId: InstitutionId): Set<String>
+}

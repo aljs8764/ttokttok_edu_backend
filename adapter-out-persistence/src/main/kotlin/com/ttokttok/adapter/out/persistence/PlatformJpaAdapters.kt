@@ -155,6 +155,11 @@ class MenuGroupJpaAdapter(
         assignments.save(a)
     }
 
+    override fun disabledMenus(institutionId: UUID): Set<String> {
+        val groupId = assignments.findByIdOrNull(institutionId)?.menuGroupId ?: return emptySet()
+        return disabledMenus.findByMenuGroupIdIn(listOf(groupId)).map { it.menuKey }.toSet()
+    }
+
     override fun findByInstitution(institutionId: UUID): MenuGroupView? {
         val groupId = assignments.findByIdOrNull(institutionId)?.menuGroupId ?: return null
         return find(groupId)

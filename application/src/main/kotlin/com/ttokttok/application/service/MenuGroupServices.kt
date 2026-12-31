@@ -2,6 +2,7 @@ package com.ttokttok.application.service
 
 import com.ttokttok.application.port.`in`.InstitutionMenusQuery
 import com.ttokttok.application.port.`in`.InstitutionMenusView
+import com.ttokttok.application.port.`in`.MenuAccessQuery
 import com.ttokttok.application.port.`in`.MenuGroupUseCase
 import com.ttokttok.application.port.`in`.MenuGroupView
 import com.ttokttok.application.port.`in`.PlatformAdminUseCase
@@ -138,4 +139,10 @@ class InstitutionMenusService(
         val g = groups.findByInstitution(institutionId.value)
         return InstitutionMenusView(g?.id, g?.name, g?.disabledMenus ?: emptySet())
     }
+}
+
+@Service
+class MenuAccessService(private val groups: MenuGroupPort) : MenuAccessQuery {
+    @Transactional(readOnly = true)
+    override fun disabledMenus(institutionId: InstitutionId): Set<String> = groups.disabledMenus(institutionId.value)
 }

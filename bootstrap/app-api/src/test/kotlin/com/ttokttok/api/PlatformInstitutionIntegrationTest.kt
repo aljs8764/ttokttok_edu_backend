@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.ttokttok.adapter.out.notification.RecordingEmailSender
 import com.ttokttok.application.port.out.SendEmailPort
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -141,6 +142,33 @@ class PlatformInstitutionIntegrationTest {
         call(HttpMethod.PUT, "/api/v1/platform/institutions/$instId/menu-group", adminToken, null, mapOf("menuGroupId" to groupId)).expect(204)
         call(HttpMethod.DELETE, "/api/v1/platform/menu-groups/$groupId", adminToken, null, null).expect(204)
         call(HttpMethod.GET, "/api/v1/institution/menus", ownerToken, instId, null).expect(200)["menuGroupId"].isNull shouldBe true
+    }
+
+    @Test
+    fun `메뉴 그룹에서 끈 메뉴의 API 는 403 MENU_DISABLED, 다른 메뉴와 공용 API 는 그대로`() {
+        val inst = signUp("차단학원-$run", "block-owner-$run@ttok.dev")
+        val token = inst["accessToken"].asText()
+        val instId = inst["user"]["memberships"][0]["institutionId"].asText()
+        val month = java.time.YearMonth.now().toString()
+
+        call(HttpMethod.GET, "/api/v1/notices", token, instId, null).expect(200)
+        val group = call(HttpMethod.POST, "/api/v1/platform/menu-groups", adminToken, null,
+            mapOf("name" to "차단-$run", "disabledMenus" to listOf("/notices", "/events"))).expect(201)["id"].asText()
+        call(HttpMethod.PUT, "/api/v1/platform/institutions/$instId/menu-group", adminToken, null, mapOf("menuGroupId" to group)).expect(204)
+
+        // 끈 메뉴: 하위 경로까지 막힌다
+        call(HttpMethod.GET, "/api/v1/notices", token, instId, null).expect(403)["code"].asText() shouldBe "MENU_DISABLED"
+        call(HttpMethod.GET, "/api/v1/events", token, instId, null).expect(403)
+        // 행사를 꺼도 켜 둔 행사 달력 API 는 된다 (가장 긴 접두사 = /event-calendar)
+        call(HttpMethod.GET, "/api/v1/events/calendar?month=$month", token, instId, null).status shouldNotBe 403
+        // 여러 화면이 함께 쓰는 원생 API 는 막지 않는다
+        call(HttpMethod.GET, "/api/v1/students", token, instId, null).expect(200)
+        // 인증 없는 요청은 메뉴 차단 여부를 알려 주지 않고 401
+        call(HttpMethod.GET, "/api/v1/notices", null, instId, null).expect(401)
+
+        // 그룹 해제 → 다시 된다
+        call(HttpMethod.PUT, "/api/v1/platform/institutions/$instId/menu-group", adminToken, null, mapOf("menuGroupId" to null)).expect(204)
+        call(HttpMethod.GET, "/api/v1/notices", token, instId, null).expect(200)
     }
 
     @Test

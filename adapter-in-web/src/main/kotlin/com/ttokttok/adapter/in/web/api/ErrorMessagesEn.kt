@@ -149,6 +149,7 @@ object ErrorMessagesEn {
         "설명은 200자 이내입니다" to "Description must be 200 characters or fewer.",
         "메뉴 값이 올바르지 않습니다" to "Invalid menu value.",
         "같은 이름의 메뉴 그룹이 있습니다" to "A menu group with this name already exists.",
+        "이 기관에서 사용하지 않는 메뉴입니다" to "This menu is not enabled for this institution.",
         "기관명은 1~100자입니다" to "Institution name must be 1–100 characters.",
         "만료되었거나 이미 사용된 초대입니다" to "This invitation has expired or was already used.",
         "만료되었거나 취소된 초대입니다" to "This invitation has expired or was canceled.",

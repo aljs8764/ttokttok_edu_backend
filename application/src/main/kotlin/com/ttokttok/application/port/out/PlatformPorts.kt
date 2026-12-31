@@ -44,6 +44,8 @@ interface MenuGroupPort {
     /** null 이면 매핑 해제 → 모든 메뉴 */
     fun assign(institutionId: UUID, groupId: UUID?, now: Instant)
     fun findByInstitution(institutionId: UUID): MenuGroupView?
+    /** 요청마다 부르는 가벼운 조회 — 기관이 그룹에 매핑돼 있지 않으면 빈 집합 */
+    fun disabledMenus(institutionId: UUID): Set<String>
 }
 
 /** 기관 서비스 상태. AccessGuard 가 정지·승인 대기 기관의 업무 API 를 막는 데 쓴다 */
