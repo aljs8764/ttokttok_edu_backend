@@ -260,6 +260,9 @@
   - 교사앱: `GET /institution/menus` 를 읽어 끈 메뉴의 하단 탭·계정 메뉴·버튼·'오늘 할 일' 항목을 숨긴다. 알림을 눌러 들어오면 `MenuGate` 가 안내를 보여 준다(`lib/features/teacher/menu_access.dart`). 앱으로 돌아올 때와 홈을 당겨 새로 고칠 때 다시 읽고, 못 읽으면 막지 않는다
   - **메뉴 키는 서버 표·웹 경로·앱 `TeacherMenu` 세 곳이 같아야 한다.** 메뉴 전용 API 나 교사앱 화면을 더하면 함께 고칠 것
   - 대시보드(`/dashboard`)를 끄면 교사앱 '오늘 할 일'과 반 카드의 출결 숫자, 받은 교직원 공지도 안 보인다. 커뮤니티는 앱이 기관 헤더 없이 불러 서버가 막지 않고 메뉴만 숨긴다
+- 교사앱에서 먼저 말 걸기 NTC-008 (2027-01-02, 실기기 미확인)
+  - 앱 메시지 탭의 '새 대화'(원생 검색 → 대화)와 원생 상세의 '보호자에게 메시지'(앱 연결 보호자가 있을 때만). 보호자가 둘 이상이면 누구에게 보낼지 고른다(`lib/features/teacher/new_chat.dart`)
+  - 기존 API `POST /conversations/open` 사용, 백엔드 기능 변경 없음. 테스트가 없던 교직원 대화 열기에 통합 테스트 추가(`StudentManagementIntegrationTest`). 메시지를 보내기 전의 빈 대화는 양쪽 목록에 안 나온다
 
 ## 남은 일
 - 사용자 PC 에서: 관리자 웹 `npm install`·`npm run build`, 앱 `flutter pub get`(pubspec.lock 커밋)·세 flavor 실행 확인, 백엔드 빌드·V8 마이그레이션 적용 확인

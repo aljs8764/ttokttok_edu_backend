@@ -281,6 +281,40 @@ class StudentManagementIntegrationTest {
     }
 
     @Test
+    fun `교직원이 먼저 말 걸기 - 연결된 보호자만, 교사는 담당 반만, 보내기 전에는 학부모 목록에 없다`() {
+        val p = phone()
+        val mine = newStudent("김하나", classA, p)["id"].asText()
+        val other = newStudent("박세나", classB, phone())["id"].asText()
+        val teacher = call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
+            mapOf("name" to "유선생", "email" to "t-$run@ttok.dev", "temporaryPassword" to "Temp1234!")).expect(201)["userId"].asText()
+        call(HttpMethod.PUT, "/api/v1/classes/$classA/teachers", ownerToken, instId, mapOf("teacherIds" to listOf(teacher))).expect(200)
+        val teacherToken = login("t-$run@ttok.dev", "Temp1234!")["accessToken"].asText()
+        fun open(token: String, student: String) = call(HttpMethod.POST, "/api/v1/conversations/open", token, instId, mapOf("studentId" to student))
+
+        open(teacherToken, mine).expect(400)["code"].asText() shouldBe "NO_LINKED_GUARDIAN"
+
+        val parentToken = call(HttpMethod.POST, "/api/v1/auth/parents", null, null,
+            mapOf("name" to "김엄마", "phone" to p, "password" to "Parent123")).expect(201)["accessToken"].asText()
+        val conv = open(teacherToken, mine).expect(200).single()
+        conv["guardian"]["name"].asText() shouldBe "김엄마"
+        val id = conv["id"].asText()
+        // 다시 열어도 같은 대화
+        open(ownerToken, mine).expect(200).single()["id"].asText() shouldBe id
+
+        fun parentList() = call(HttpMethod.GET, "/api/v1/me/conversations", parentToken, null, null).expect(200)
+        parentList().size() shouldBe 0
+        call(HttpMethod.POST, "/api/v1/conversations/$id/messages", teacherToken, instId, mapOf("body" to "안녕하세요")).expect(201)["side"].asText() shouldBe "STAFF"
+        parentList().single()["unread"].asInt() shouldBe 1
+
+        // 담당 반이 아닌 원생은 교사가 열 수 없다
+        val q = phone()
+        val third = newStudent("최다른", classB, q)["id"].asText()
+        call(HttpMethod.POST, "/api/v1/auth/parents", null, null, mapOf("name" to "최아빠", "phone" to q, "password" to "Parent123")).expect(201)
+        open(teacherToken, third).expect(403)
+        open(ownerToken, other).expect(400)["code"].asText() shouldBe "NO_LINKED_GUARDIAN"
+    }
+
+    @Test
     fun `교직원 목록과 임시 비밀번호 → 변경`() {
         val teacher = call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
             mapOf("name" to "유선생", "email" to "t-$run@ttok.dev", "temporaryPassword" to "Temp1234!")).expect(201)["userId"].asText()
