@@ -153,7 +153,7 @@ class PlatformInstitutionIntegrationTest {
 
         call(HttpMethod.GET, "/api/v1/notices", token, instId, null).expect(200)
         val group = call(HttpMethod.POST, "/api/v1/platform/menu-groups", adminToken, null,
-            mapOf("name" to "차단-$run", "disabledMenus" to listOf("/notices", "/events"))).expect(201)["id"].asText()
+            mapOf("name" to "차단-$run", "disabledMenus" to listOf("/notices", "/events", "/dashboard"))).expect(201)["id"].asText()
         call(HttpMethod.PUT, "/api/v1/platform/institutions/$instId/menu-group", adminToken, null, mapOf("menuGroupId" to group)).expect(204)
 
         // 끈 메뉴: 하위 경로까지 막힌다
@@ -161,6 +161,9 @@ class PlatformInstitutionIntegrationTest {
         call(HttpMethod.GET, "/api/v1/events", token, instId, null).expect(403)
         // 행사를 꺼도 켜 둔 행사 달력 API 는 된다 (가장 긴 접두사 = /event-calendar)
         call(HttpMethod.GET, "/api/v1/events/calendar?month=$month", token, instId, null).status shouldNotBe 403
+        // 대시보드를 꺼도 교사앱 '오늘 할 일'은 남는다
+        call(HttpMethod.GET, "/api/v1/dashboard/today", token, instId, null).expect(403)["code"].asText() shouldBe "MENU_DISABLED"
+        call(HttpMethod.GET, "/api/v1/dashboard/teacher", token, instId, null).expect(200)
         // 여러 화면이 함께 쓰는 원생 API 는 막지 않는다
         call(HttpMethod.GET, "/api/v1/students", token, instId, null).expect(200)
         // 인증 없는 요청은 메뉴 차단 여부를 알려 주지 않고 401
