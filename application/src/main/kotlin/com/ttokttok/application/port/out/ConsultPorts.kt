@@ -8,6 +8,9 @@ import java.time.Instant
 import java.util.UUID
 
 interface ConsultSlotPort {
+    /** 같은 교사의 취소되지 않은 상담과 시간이 겹치는지 */
+    fun overlaps(teacherId: UUID, startsAt: Instant, endsAt: Instant): Boolean
+
     /** 이미 같은 시각 슬롯이 있으면 건너뛰고 만든 id 만 돌려준다 */
     fun insert(institutionId: InstitutionId, teacherId: UUID, startsAt: Instant, endsAt: Instant, mode: ConsultMode, location: String?, createdBy: UserId, now: Instant): UUID?
     fun find(id: UUID): ConsultSlotView?

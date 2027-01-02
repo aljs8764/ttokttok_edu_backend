@@ -38,6 +38,10 @@ interface ConsultSlotJpaRepository : JpaRepository<ConsultSlotEntity, UUID> {
         @Param("e") endsAt: Instant, @Param("m") mode: String, @Param("by") createdBy: UUID, @Param("now") now: Instant,
     ): Int
 
+    /** 취소되지 않은 슬롯과 시간이 겹치는지. 끝과 시작이 맞닿는 것은 겹치지 않는다 */
+    @Query("select count(cs) from ConsultSlotEntity cs where cs.teacherId = :t and cs.status <> 'CANCELED' and cs.startsAt < :e and cs.endsAt > :s")
+    fun countOverlapping(@Param("t") teacherId: UUID, @Param("s") startsAt: Instant, @Param("e") endsAt: Instant): Long
+
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
