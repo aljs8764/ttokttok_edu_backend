@@ -82,6 +82,12 @@ class StudentManagementIntegrationTest {
     }
 
     @Test
+    fun `이름순 목록은 글자 수와 상관없이 가나다순이다`() {
+        listOf("하늘", "가나다라", "박세나", "남궁민수", "나리").forEach { newStudent(it, classA, phone()) }
+        search("size=10")["items"].map { it["name"].asText() } shouldBe listOf("가나다라", "나리", "남궁민수", "박세나", "하늘")
+    }
+
+    @Test
     fun `반 이동 이력과 퇴원 처리, 빈 반만 삭제`() {
         val id = newStudent("정다운", classA, phone())["id"].asText()
 
@@ -346,6 +352,33 @@ class StudentManagementIntegrationTest {
         // 취소한 시간은 다시 열 수 있고, 예약이 없으면 지울 수 있다
         val again = open(teacherToken, "16:00", 20, 1, 0).expect(201).single()["id"].asText()
         call(HttpMethod.DELETE, "/api/v1/consult-slots/$again", teacherToken, instId, null).expect(204)
+    }
+
+    @Test
+    fun `알림장 템플릿 - 많이 쓴 순, 공지 양식은 원장·실장만, 고치고 지우기는 만든 사람과 원장·실장만`() {
+        call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
+            mapOf("name" to "유선생", "email" to "t-$run@ttok.dev", "temporaryPassword" to "Temp1234!")).expect(201)
+        val teacherToken = login("t-$run@ttok.dev", "Temp1234!")["accessToken"].asText()
+        fun template(name: String, kind: String = "NOTE") = mapOf("kind" to kind, "name" to name, "title" to "$name 제목", "body" to "$name 본문")
+        fun create(token: String, body: Any) = call(HttpMethod.POST, "/api/v1/notice-templates", token, instId, body)
+        fun names(kind: String) = call(HttpMethod.GET, "/api/v1/notice-templates?kind=$kind", teacherToken, instId, null).expect(200).map { it["name"].asText() }
+
+        val owners = create(ownerToken, template("가정통신")).expect(201)["id"].asText()
+        val mine = create(teacherToken, template("준비물")).expect(201)["id"].asText()
+        create(teacherToken, template("휴원", "ANNOUNCEMENT")).expect(403)
+        create(ownerToken, template("휴원", "ANNOUNCEMENT")).expect(201)
+        create(teacherToken, template(" ")).expect(400)
+
+        names("NOTE") shouldBe listOf("가정통신", "준비물")
+        call(HttpMethod.POST, "/api/v1/notice-templates/$mine/use", teacherToken, instId, null).expect(204)
+        names("NOTE") shouldBe listOf("준비물", "가정통신")
+        names("ANNOUNCEMENT") shouldBe listOf("휴원")
+
+        call(HttpMethod.PUT, "/api/v1/notice-templates/$owners", teacherToken, instId, template("바꿈")).expect(403)
+        call(HttpMethod.DELETE, "/api/v1/notice-templates/$owners", teacherToken, instId, null).expect(403)
+        call(HttpMethod.DELETE, "/api/v1/notice-templates/$mine", teacherToken, instId, null).expect(204)
+        call(HttpMethod.DELETE, "/api/v1/notice-templates/$owners", ownerToken, instId, null).expect(204)
+        names("NOTE") shouldBe emptyList()
     }
 
     @Test
