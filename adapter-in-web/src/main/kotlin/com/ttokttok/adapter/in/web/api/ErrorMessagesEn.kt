@@ -338,7 +338,7 @@ object ErrorMessagesEn {
         "방금 다른 분이 예약했습니다. 다른 시간을 골라 주세요" to "Someone just booked this time. Please choose another.",
         "이미 예약된 시간입니다. 다른 시간을 골라 주세요" to "This time is already booked. Please choose another.",
         "이미 끝났거나 취소된 상담입니다" to "This consultation has already ended or was canceled.",
-        "같은 시각에 이미 상담 시간이 열려 있습니다" to "A consultation slot is already open at this time.",
+        "이미 열어 둔 상담 시간과 겹칩니다. 다른 시간을 골라 주세요" to "This overlaps consultation slots that are already open. Please choose another time.",
         "이미 시작된 상담은 취소할 수 없습니다. 선생님께 연락해 주세요" to "A consultation that has started cannot be canceled. Please contact the teacher.",
         "예약이 있는 상담은 지울 수 없습니다. 취소해 주세요" to "A slot with a booking cannot be deleted. Please cancel it.",
         "예약된 상담만 완료 처리할 수 있습니다" to "Only booked consultations can be marked done.",

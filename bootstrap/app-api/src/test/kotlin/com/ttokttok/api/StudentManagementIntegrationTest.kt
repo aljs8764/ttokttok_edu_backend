@@ -315,6 +315,40 @@ class StudentManagementIntegrationTest {
     }
 
     @Test
+    fun `상담 시간 열기 - 겹치는 시간은 빼고, 예약된 상담은 지우지 못하고 취소만 한다`() {
+        val p = phone()
+        val student = newStudent("김하나", classA, p)["id"].asText()
+        val teacher = call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
+            mapOf("name" to "유선생", "email" to "t-$run@ttok.dev", "temporaryPassword" to "Temp1234!")).expect(201)["userId"].asText()
+        call(HttpMethod.PUT, "/api/v1/classes/$classA/teachers", ownerToken, instId, mapOf("teacherIds" to listOf(teacher))).expect(200)
+        val teacherToken = login("t-$run@ttok.dev", "Temp1234!")["accessToken"].asText()
+        val parentToken = call(HttpMethod.POST, "/api/v1/auth/parents", null, null,
+            mapOf("name" to "김엄마", "phone" to p, "password" to "Parent123")).expect(201)["accessToken"].asText()
+        val date = java.time.LocalDate.now().plusDays(3).toString()
+        fun open(token: String, start: String, minutes: Int, count: Int, rest: Int) = call(HttpMethod.POST, "/api/v1/consult-slots", token, instId,
+            mapOf("date" to date, "startTime" to start, "minutes" to minutes, "count" to count, "breakMinutes" to rest))
+
+        // 16:00~16:20, 16:30~16:50
+        val first = open(teacherToken, "16:00", 20, 2, 10).expect(201)
+        first.size() shouldBe 2
+        open(teacherToken, "16:10", 20, 1, 0).expect(409)["code"].asText() shouldBe "ALREADY_OPEN"
+        // 16:20~16:30 은 맞닿기만 해서 열리고 16:30~16:40 은 겹쳐서 빠진다
+        open(teacherToken, "16:20", 10, 2, 0).expect(201).size() shouldBe 1
+        // 다른 선생님의 시간과는 겹쳐도 된다
+        open(ownerToken, "16:10", 20, 1, 0).expect(201).size() shouldBe 1
+
+        call(HttpMethod.GET, "/api/v1/me/consult-slots", parentToken, null, null).expect(200).size() shouldBe 4
+        val id = first[0]["id"].asText()
+        call(HttpMethod.POST, "/api/v1/me/consult-slots/$id/book", parentToken, null, mapOf("studentId" to student)).expect(200)["status"].asText() shouldBe "BOOKED"
+        call(HttpMethod.DELETE, "/api/v1/consult-slots/$id", teacherToken, instId, null).expect(409)["code"].asText() shouldBe "HAS_BOOKING"
+        call(HttpMethod.POST, "/api/v1/consult-slots/$id/cancel", teacherToken, instId, mapOf("reason" to "출장")).expect(200)["cancelReason"].asText() shouldBe "출장"
+
+        // 취소한 시간은 다시 열 수 있고, 예약이 없으면 지울 수 있다
+        val again = open(teacherToken, "16:00", 20, 1, 0).expect(201).single()["id"].asText()
+        call(HttpMethod.DELETE, "/api/v1/consult-slots/$again", teacherToken, instId, null).expect(204)
+    }
+
+    @Test
     fun `교직원 목록과 임시 비밀번호 → 변경`() {
         val teacher = call(HttpMethod.POST, "/api/v1/staff", ownerToken, instId,
             mapOf("name" to "유선생", "email" to "t-$run@ttok.dev", "temporaryPassword" to "Temp1234!")).expect(201)["userId"].asText()

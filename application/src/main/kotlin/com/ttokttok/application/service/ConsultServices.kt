@@ -67,10 +67,11 @@ class StaffConsultService(
         val ids = mutableListOf<UUID>()
         repeat(command.count) {
             val end = at.plusSeconds(command.minutes * 60L)
-            slots.insert(institutionId, teacher, at, end, command.mode, location, actor, now)?.let(ids::add)
+            // 이미 연 상담과 겹치는 시간은 빼고 나머지만 연다
+            if (!slots.overlaps(teacher, at, end)) slots.insert(institutionId, teacher, at, end, command.mode, location, actor, now)?.let(ids::add)
             at = end.plusSeconds(command.breakMinutes * 60L)
         }
-        if (ids.isEmpty()) throw ConflictException("ALREADY_OPEN", "같은 시각에 이미 상담 시간이 열려 있습니다")
+        if (ids.isEmpty()) throw ConflictException("ALREADY_OPEN", "이미 열어 둔 상담 시간과 겹칩니다. 다른 시간을 골라 주세요")
         return slots.findAll(ids).sortedBy { it.startsAt }
     }
 

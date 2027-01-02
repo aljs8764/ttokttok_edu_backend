@@ -50,6 +50,8 @@ class ConsultSlotJpaAdapter(
         }
     }
 
+    override fun overlaps(teacherId: UUID, startsAt: Instant, endsAt: Instant): Boolean = repo.countOverlapping(teacherId, startsAt, endsAt) > 0
+
     override fun insert(institutionId: InstitutionId, teacherId: UUID, startsAt: Instant, endsAt: Instant, mode: ConsultMode, location: String?, createdBy: UserId, now: Instant): UUID? {
         val id = Uuid7.next()
         val n = if (location != null) {
