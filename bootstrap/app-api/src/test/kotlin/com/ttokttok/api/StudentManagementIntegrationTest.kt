@@ -82,6 +82,12 @@ class StudentManagementIntegrationTest {
     }
 
     @Test
+    fun `이름순 목록은 글자 수와 상관없이 가나다순이다`() {
+        listOf("하늘", "가나다라", "박세나", "남궁민수", "나리").forEach { newStudent(it, classA, phone()) }
+        search("size=10")["items"].map { it["name"].asText() } shouldBe listOf("가나다라", "나리", "남궁민수", "박세나", "하늘")
+    }
+
+    @Test
     fun `반 이동 이력과 퇴원 처리, 빈 반만 삭제`() {
         val id = newStudent("정다운", classA, phone())["id"].asText()
 
