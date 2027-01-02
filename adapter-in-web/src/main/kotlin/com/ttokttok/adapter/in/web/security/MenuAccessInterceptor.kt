@@ -61,10 +61,15 @@ class MenuAccessInterceptor(private val menus: MenuAccessQuery) : HandlerInterce
             "/api/v1/staff-attendance" to "/staff-attendance",
         )
 
+        /** 메뉴를 꺼도 여는 API. 교사앱 '오늘 할 일'(교직원 공지를 보는 유일한 곳)은 관리자 웹 대시보드를 꺼도 남긴다 */
+        private val ALWAYS_OPEN = listOf("/api/v1/dashboard/teacher")
+
         private val BY_LENGTH = MENU_APIS.entries.sortedByDescending { it.key.length }
 
+        private fun under(path: String, prefix: String) = path == prefix || path.startsWith("$prefix/")
+
         fun menuKeyFor(path: String): String? =
-            BY_LENGTH.firstOrNull { path == it.key || path.startsWith(it.key + "/") }?.value
+            if (ALWAYS_OPEN.any { under(path, it) }) null else BY_LENGTH.firstOrNull { under(path, it.key) }?.value
     }
 }
 
